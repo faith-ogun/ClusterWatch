@@ -1,0 +1,61 @@
+// Paths and small readers for NCBI Pathogen Detection's public FTP mirror over HTTPS.
+// The caller passes its own fetch: Forge's fetch inside the app, global fetch in local scripts.
+
+export const NCBI_BASE = 'https://ftp.ncbi.nlm.nih.gov/pathogen/Results';
+
+export const paths = {
+  descriptor: (group, pdg) => `${NCBI_BASE}/${group}/latest_snps/${pdg}.final.descriptor.xml`,
+  latestListing: (group) => `${NCBI_BASE}/${group}/latest_snps/`,
+  newIsolates: (group, pdg, latest = true) =>
+    `${NCBI_BASE}/${group}/${latest ? 'latest_snps' : pdg}/Clusters/${pdg}.reference_target.new_isolates.tsv`,
+  clusterArchive: (group, pdg, pds) => `${NCBI_BASE}/${group}/${pdg}/SNP_trees/${pds}.tar.gz`,
+  releases: (group) => `${NCBI_BASE}/${group}/`,
+};
+
+// The latest release (PDG accession.version) named in the latest_snps folder listing.
+export async function latestRelease(fetchFn, group) {
+  const res = await fetchFn(paths.latestListing(group));
+  if (!res.ok) throw new Error(`latest_snps listing: HTTP ${res.status}`);
+  const html = await res.text();
+  const m = html.match(/(PDG\d{9}\.\d+)\.final\.descriptor\.xml/);
+  if (!m) throw new Error('no final descriptor in latest_snps listing');
+  return m[1];
+}
+
+// Publication times from the release's descriptor (about 370 bytes).
+export async function readDescriptor(fetchFn, group, pdg) {
+  const res = await fetchFn(paths.descriptor(group, pdg));
+  if (!res.ok) throw new Error(`descriptor: HTTP ${res.status}`);
+  const xml = await res.text();
+  const attr = (el) => (xml.match(new RegExp(`<${el}[^>]*publication_date="([^"]+)"`)) || [])[1] || null;
+  return { pdg, metadataPublished: attr('Metadata'), clustersPublished: attr('Clusters'), treesPublished: attr('SNP_Trees') };
+}
+
+// Isolates new in this release, with the cluster (PDS accession.version) each joined.
+export async function readNewIsolates(fetchFn, group, pdg, latest = true) {
+  const res = await fetchFn(paths.newIsolates(group, pdg, latest));
+  if (!res.ok) throw new Error(`new_isolates: HTTP ${res.status}`);
+  const [head, ...rows] = (await res.text()).trim().split('\n');
+  const cols = head.split('\t');
+  return rows.map((r) => {
+    const v = r.split('\t');
+    const o = {};
+    cols.forEach((c, i) => (o[c] = v[i] === 'NULL' ? null : v[i]));
+    return o;
+  });
+}
+
+// The release folders NCBI keeps for a group, oldest first.
+export async function listReleases(fetchFn, group) {
+  const res = await fetchFn(paths.releases(group));
+  if (!res.ok) throw new Error(`release listing: HTTP ${res.status}`);
+  const html = await res.text();
+  const set = new Set(html.match(/PDG\d{9}\.\d+(?=\/)/g) || []);
+  return [...set].sort((a, b) => Number(a.split('.')[1]) - Number(b.split('.')[1]));
+}
+
+export async function fetchArchive(fetchFn, group, pdg, pds) {
+  const res = await fetchFn(paths.clusterArchive(group, pdg, pds));
+  if (!res.ok) throw new Error(`${pds} in ${pdg}: HTTP ${res.status}`);
+  return Buffer.from(await res.arrayBuffer());
+}

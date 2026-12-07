@@ -1,0 +1,14 @@
+{
+  "name": "cluster-watch",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A watch list with a memory for NCBI Pathogen Detection SNP clusters, as a Forge app for Jira, Confluence and the Teamwork Graph.",
+  "type": "module",
+  "scripts": {
+    "forge": "forge",
+    "verify:data": "node scripts/verify-demo-data.mjs"
+  },
+  "devDependencies": {
+    "@forge/cli": "^16.1.0"
+  }
+}
