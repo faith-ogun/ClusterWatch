@@ -1,0 +1,29 @@
+# private: never in the public repository
+vault/
+CLAUDE.md
+CLAUDE.local.md
+AGENTS.md
+faith.md
+MEMORY.md
+
+# keys and secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+credentials*.json
+service-account*.json
+
+# system, environments and build output
+.DS_Store
+__pycache__/
+.venv/
+node_modules/
+dist/
+.claude/settings.local.json
+
+# Forge build output and local tunnels
+.forge/
+static/*/build/
+coverage/
