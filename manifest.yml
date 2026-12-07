@@ -13,7 +13,7 @@ modules:
       interval: hour
   graph:connector:
     - key: ncbi-clusters
-      name: NCBI pathogen clusters
+      name: NCBI Pathogen Detection
       icons:
         light: https://cdn.jsdelivr.net/npm/@tabler/icons@3.31.0/icons/outline/virus.svg
         dark: https://cdn.jsdelivr.net/npm/@tabler/icons@3.31.0/icons/outline/virus.svg
@@ -23,22 +23,8 @@ modules:
         replicatesPermissions: false
         syncFidelity: upsert
         supportsIncrementalSync: true
+      # Public data, no credentials: no form, so the admin only presses Connect.
       datasource:
-        formConfiguration:
-          instructions:
-            - Cluster Watch reads public data from NCBI Pathogen Detection. Nothing needs to be entered; select Connect.
-          form:
-            - key: source
-              type: header
-              title: Source
-              description: The NCBI Pathogen Detection organism group to read. Leave as Salmonella for the demo.
-              properties:
-                - key: organismGroup
-                  label: Organism group
-                  type: string
-                  isRequired: false
-          validateConnection:
-            function: graph-validate
         onConnectionChange:
           function: graph-connection
   function:
@@ -47,8 +33,6 @@ modules:
     - key: spike-scheduled
       handler: spike.scheduledSpike
       timeoutSeconds: 300
-    - key: graph-validate
-      handler: graph.validateConnection
     - key: graph-connection
       handler: graph.onConnectionChange
 app:
@@ -56,6 +40,12 @@ app:
   id: ari:cloud:ecosystem::app/TODO-run-forge-register
   runtime:
     name: nodejs24.x
+  # Teamwork Graph connectors need a Jira installation; Confluence is added for the weekly brief.
+  compatibility:
+    jira:
+      required: true
+    confluence:
+      required: false
 permissions:
   scopes:
     - read:jira-work

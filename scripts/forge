@@ -1,0 +1,18 @@
+#!/bin/sh
+# Runs this project's Forge CLI on a Node it accepts (^22.23.4, ^24.22.1 or >=26.12.1) without
+# changing the Mac's default Node, which other projects use.
+# One-off setup: brew install node@22   (keg-only: `node` elsewhere stays as it is)
+# Then, from the ClusterWatch folder:  scripts/forge login   ·   scripts/forge deploy   ·   and so on.
+ok() {
+  "$1" -e 'const [a,b,c]=process.versions.node.split(".").map(Number);
+    const v=a*1e6+b*1e3+c; process.exit((a===22&&v>=22023004)||(a===24&&v>=24022001)||v>=26012001?0:1)' 2>/dev/null
+}
+for n in /opt/homebrew/opt/node@22/bin/node /opt/homebrew/Cellar/node@24/*/bin/node /opt/homebrew/opt/node/bin/node "$(command -v node)"; do
+  if [ -x "$n" ] && ok "$n"; then NODE="$n"; break; fi
+done
+if [ -z "$NODE" ]; then
+  echo "The Forge CLI needs Node 22.23.4+, 24.22.1+ or 26.12.1+. Install one beside the current Node with: brew install node@22" >&2
+  exit 1
+fi
+here=$(cd "$(dirname "$0")/.." && pwd)
+PATH="$(dirname "$NODE"):$PATH" exec "$NODE" "$here/node_modules/@forge/cli/out/bin/cli.js" "$@"
