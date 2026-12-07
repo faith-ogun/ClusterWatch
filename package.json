@@ -10,5 +10,10 @@
   },
   "devDependencies": {
     "@forge/cli": "^16.1.0"
+  },
+  "dependencies": {
+    "@forge/api": "^8.6.0",
+    "@forge/kvs": "^2.1.4",
+    "@forge/teamwork-graph": "^5.4.2"
   }
 }

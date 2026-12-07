@@ -7,6 +7,7 @@
 import api, { fetch, route } from '@forge/api';
 import { kvs } from '@forge/kvs';
 import { readClusterArchive } from './ncbi/archive.js';
+import { readBack, writeClusterVersion } from './graph.js';
 import { fetchArchive, latestRelease, readDescriptor, readNewIsolates } from './ncbi/ftp.js';
 
 const GROUP = 'Salmonella';
@@ -25,6 +26,7 @@ export async function runSpike({ projectKey, pds = 'PDS000031160', withJira = tr
   const results = [];
   let release = null;
   let cluster = null;
+  let createdKey = null;
 
   results.push(await step('ncbi-latest-release', async () => {
     release = await latestRelease(fetch, GROUP);
@@ -74,9 +76,16 @@ export async function runSpike({ projectKey, pds = 'PDS000031160', withJira = tr
       });
       const body = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(`create HTTP ${res.status}: ${JSON.stringify(body).slice(0, 300)}`);
+      createdKey = body.key;
       return { key: body.key, issueType: type.name };
     }));
   }
+
+  results.push(await step('graph-write-and-read-back', async () => {
+    const written = await writeClusterVersion({ cluster, release, organism: 'Salmonella', issueKeys: createdKey ? [createdKey] : [] });
+    const back = await readBack(cluster.pds);
+    return { written, readBack: back };
+  }));
 
   return { at: new Date().toISOString(), results };
 }

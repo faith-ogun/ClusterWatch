@@ -1,0 +1,71 @@
+# Cluster Watch: spike manifest (7 Dec 2026). Proves the riskiest path on a real site:
+# NCBI fetch and parse inside Forge, a Jira work item created as the app, one object written
+# through a Teamwork Graph connector. The full app's modules are added after the spike.
+modules:
+  webtrigger:
+    - key: spike-webtrigger
+      function: spike-web
+      response:
+        type: dynamic
+  scheduledTrigger:
+    - key: spike-hourly
+      function: spike-scheduled
+      interval: hour
+  graph:connector:
+    - key: ncbi-clusters
+      name: NCBI pathogen clusters
+      icons:
+        light: https://cdn.jsdelivr.net/npm/@tabler/icons@3.31.0/icons/outline/virus.svg
+        dark: https://cdn.jsdelivr.net/npm/@tabler/icons@3.31.0/icons/outline/virus.svg
+      objectTypes:
+        - atlassian:document
+      capabilities:
+        replicatesPermissions: false
+        syncFidelity: upsert
+        supportsIncrementalSync: true
+      datasource:
+        formConfiguration:
+          instructions:
+            - Cluster Watch reads public data from NCBI Pathogen Detection. Nothing needs to be entered; select Connect.
+          form:
+            - key: source
+              type: header
+              title: Source
+              description: The NCBI Pathogen Detection organism group to read. Leave as Salmonella for the demo.
+              properties:
+                - key: organismGroup
+                  label: Organism group
+                  type: string
+                  isRequired: false
+          validateConnection:
+            function: graph-validate
+        onConnectionChange:
+          function: graph-connection
+  function:
+    - key: spike-web
+      handler: spike.webSpike
+    - key: spike-scheduled
+      handler: spike.scheduledSpike
+      timeoutSeconds: 300
+    - key: graph-validate
+      handler: graph.validateConnection
+    - key: graph-connection
+      handler: graph.onConnectionChange
+app:
+  # The app id is written here by `forge register` on Faith's account.
+  id: ari:cloud:ecosystem::app/TODO-run-forge-register
+  runtime:
+    name: nodejs24.x
+permissions:
+  scopes:
+    - read:jira-work
+    - write:jira-work
+    - storage:app
+    - read:object:jira
+    - write:object:jira
+    - delete:object:jira
+  external:
+    fetch:
+      backend:
+        - address: ftp.ncbi.nlm.nih.gov
+          inScopeEUD: false
