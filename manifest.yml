@@ -36,8 +36,7 @@ modules:
     - key: graph-connection
       handler: graph.onConnectionChange
 app:
-  # The app id is written here by `forge register` on Faith's account.
-  id: ari:cloud:ecosystem::app/TODO-run-forge-register
+  id: ari:cloud:ecosystem::app/46f13a2b-a586-4722-99d6-b9ce0cdcbccf
   runtime:
     name: nodejs24.x
   # Teamwork Graph connectors need a Jira installation; Confluence is added for the weekly brief.
