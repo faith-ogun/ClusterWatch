@@ -8,6 +8,7 @@ import api, { fetch, route } from '@forge/api';
 import { kvs } from '@forge/kvs';
 import { readClusterArchive } from './ncbi/archive.js';
 import { readBack, writeClusterVersion } from './graph.js';
+import { seedInvestigation } from './setup.js';
 import { fetchArchive, latestRelease, readDescriptor, readNewIsolates } from './ncbi/ftp.js';
 
 const GROUP = 'Salmonella';
@@ -105,6 +106,10 @@ async function findVersion(release, pds) {
 // Web trigger: GET <url>?project=KEY runs the spike and returns its report as JSON.
 export async function webSpike(request) {
   const q = request.queryParameters || {};
+  if (q.action && q.action[0] === 'seed' && q.project) {
+    const out = await seedInvestigation(q.project[0]).catch((e) => ({ error: String(e.message || e) }));
+    return { statusCode: 200, headers: { 'Content-Type': ['application/json'] }, body: JSON.stringify(out, null, 2) };
+  }
   const projectKey = q.project ? q.project[0] : null;
   const pds = q.pds ? q.pds[0] : undefined;
   const report = await runSpike({ projectKey, pds });
