@@ -42,7 +42,6 @@ function Settings() {
   return (
     <Stack space="space.300">
       <Stack space="space.100">
-        <Heading size="large">Cluster Watch</Heading>
         <Text>Each change Cluster Watch finds in a watched NCBI cluster becomes a task on the investigation. Pick the person who does each job in your team; their tasks are assigned to them with a due date.</Text>
       </Stack>
 

@@ -8,7 +8,7 @@ import ForgeReconciler, {
   HelperMessage, Inline, Label, Link, Lozenge, RequiredAsterisk, SectionMessage, SectionMessageAction, Select, Spinner,
   Stack, StackBarChart, Tab, TabList, TabPanel, Tabs, Text, Textfield, useForm, xcss,
 } from '@forge/react';
-import { invoke, view } from '@forge/bridge';
+import { invoke, router, view } from '@forge/bridge';
 import { replay } from '../watch/replay.js';
 
 const N_OPTIONS = [0, 1, 2, 3, 5, 10].map((n) => ({ label: `${n} SNP${n === 1 ? '' : 's'}`, value: n }));
@@ -102,9 +102,10 @@ const NO_EVENTS = [];
 const KIND_ROLE = { reopened: 'lead', growth: 'epi', 'new-country': 'liaison', 'first-non-clinical': 'food', metadata: 'lab' };
 const today = () => new Date().toISOString().slice(0, 10);
 
-function Tasks({ tasks }) {
+function Tasks({ tasks, settingsPath }) {
   if (!tasks || !tasks.length) return null;
   const open = tasks.filter((t) => !t.done).length;
+  const ownerless = tasks.filter((t) => !t.done && !t.owner).length;
   const rows = tasks.map((t) => {
     const overdue = !t.done && t.due && t.due < today();
     return {
@@ -121,6 +122,15 @@ function Tasks({ tasks }) {
   return (
     <Stack space="space.100">
       <Heading size="small">{`Tasks Cluster Watch raised (${open} open)`}</Heading>
+      {ownerless && settingsPath ? (
+        <SectionMessage
+          appearance="warning"
+          title={ownerless === 1 ? '1 open task has no owner' : `${ownerless} open tasks have no owner`}
+          actions={[<SectionMessageAction key="owners" onClick={() => router.navigate(settingsPath)}>Choose owners</SectionMessageAction>]}
+        >
+          <Text>Pick who does each job on the Cluster Watch settings page. Their open tasks are assigned straight away.</Text>
+        </SectionMessage>
+      ) : null}
       <DynamicTable
         head={{ cells: [
           { key: 'key', content: 'Key', isSortable: true }, { key: 'task', content: 'Task' }, { key: 'owner', content: 'Owner', isSortable: true },
@@ -396,7 +406,7 @@ function Panel() {
                 <Metric label="Latest isolate added" value={newest ? longDate(newest.added) : 'none'} note={newest ? `${newest.run || newest.target}, ${newest.country || 'country not stated'}` : null} />
               </Inline>
 
-              <Tasks tasks={data.tasks} />
+              <Tasks tasks={data.tasks} settingsPath={data.settingsPath} />
 
               <StackBarChart
                 data={chart}

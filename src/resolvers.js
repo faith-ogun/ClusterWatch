@@ -12,11 +12,17 @@ const SETTINGS_MODULE = 'cluster-watch-settings';
 
 const issueKeyOf = (req) => req.context.extension.issue.key;
 
+// The settings page's address, from this module's own id: ari:cloud:ecosystem::extension/<app>/<env>/static/<module>.
+const settingsPathOf = (req) => {
+  const m = /extension\/([0-9a-f-]+)\/([0-9a-f-]+)\//.exec(req.context.localId || '');
+  return m ? `/jira/settings/apps/${m[1]}/${m[2]}` : null;
+};
+
 export const handler = makeResolver({
   getPanel: async (req) => {
     const key = issueKeyOf(req);
     const [panel, tasks, settings] = await Promise.all([getPanel(key), tasksOf(key).catch(() => []), getSettings()]);
-    return { ...panel, tasks, defaultN: settings.n };
+    return { ...panel, tasks, defaultN: settings.n, settingsPath: settingsPathOf(req) };
   },
 
   saveWatch: async (req) => saveWatch(issueKeyOf(req), req.payload || {}),
