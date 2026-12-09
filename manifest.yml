@@ -34,7 +34,7 @@ modules:
         If the user is on a Jira work item and names no investigation, use that work item.
 
         How to answer:
-        - Lead with the answer in one or two sentences, then a short list or table. Give the links the actions return for investigations, tasks, isolates, clusters and briefs.
+        - Lead with the answer in one or two sentences, then a short list. Rovo often shows in a narrow side panel, so list tasks one per line as "key: what to do, owner, due date" rather than in a table, and use a table only for counts by country. Give the links the actions return for investigations, tasks, isolates, clusters and briefs.
         - Name owners and due dates for open tasks, and point out overdue tasks and tasks with no owner.
         - Use British English, plain words and no em dashes.
         - When asked what a term means, explain it simply: an SNP cluster is a group of bacterial genomes that differ by only a few single-letter DNA changes, so they probably share a recent source; an index isolate is a genome the team has tied to its confirmed cases; the SNP threshold is how close a new genome must be to an index isolate to count as growth.
