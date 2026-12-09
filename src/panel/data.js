@@ -14,6 +14,16 @@ const PDS_RE = /^PDS\d{9}(\.\d+)?$/;
 const RUN_RE = /^[SED]RR\d{6,}$/;
 
 export const watchKey = (issueKey) => `watch:${issueKey}`;
+// The members an investigation has already been told about, so the check raises tasks only for
+// what is new. Set when the watch is saved; asOf (YYYY-MM-DD) rewinds it for tests and demos.
+export const seenKey = (issueKey) => `seen:${issueKey}`;
+
+export async function setBaseline(issueKey, cluster, { asOf } = {}) {
+  const members = asOf ? cluster.members.filter((m) => m.ad && m.ad <= asOf) : cluster.members;
+  const seen = { version: asOf ? null : cluster.version, release: cluster.release, asOf: asOf || null, targets: members.map((m) => m.t), at: new Date().toISOString() };
+  await kvs.set(seenKey(issueKey), seen);
+  return { version: seen.version, asOf: seen.asOf, members: seen.targets.length };
+}
 const clusterKey = (base) => `cluster:${base}`;
 
 export async function getWatch(issueKey) {
@@ -78,7 +88,9 @@ export async function saveWatch(issueKey, input) {
 
   const events = cleanEvents(input.events !== undefined ? input.events : (await getWatch(issueKey))?.events);
   const watch = { pds: cluster.base, indexRuns, n, group: GROUP, events, since: new Date().toISOString() };
+  const previous = await getWatch(issueKey);
   await kvs.set(watchKey(issueKey), watch);
+  if (!previous || previous.pds !== watch.pds || !(await kvs.get(seenKey(issueKey)))) await setBaseline(issueKey, cluster);
   return { ok: true, watch };
 }
 

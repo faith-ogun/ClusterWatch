@@ -1,0 +1,154 @@
+// The check: compares a watched cluster's current version with what the investigation has already
+// been told about, and turns each change into a Jira subtask on the investigation, with a suggested
+// owner role and a due date, plus one comment summarising the change. Growth and missing-data
+// tasks are rolled up: while one is still open, later changes are added to it as comments.
+
+import api, { route } from '@forge/api';
+import { kvs } from '@forge/kvs';
+import { annotate, countryName, diffVersions, tasksFor } from './diff.js';
+import { getWatch, loadCluster, seenKey, setBaseline } from '../panel/data.js';
+import { expand } from '../panel/shape.js';
+import { writeClusterVersion } from '../graph.js';
+
+const ROLE = { epi: 'epidemiologist', liaison: 'international liaison', food: 'food safety lead', lab: 'lab liaison', lead: 'outbreak lead' };
+const DUE_WORKING_DAYS = { reopened: 1, 'new-country': 1, 'first-non-clinical': 1, growth: 3, metadata: 5 };
+const ROLLED_UP = new Set(['growth', 'metadata']);
+const openKey = (issueKey, kind) => `open:${issueKey}:${kind}`;
+const settingsKey = 'settings:roles';
+
+const text = (t, marks) => ({ type: 'text', text: t, ...(marks ? { marks } : {}) });
+const link = (t, href) => text(t, [{ type: 'link', attrs: { href } }]);
+const para = (...content) => ({ type: 'paragraph', content });
+const bullets = (items) => ({ type: 'bulletList', content: items.map((c) => ({ type: 'listItem', content: [para(...c)] })) });
+const doc = (...content) => ({ type: 'doc', version: 1, content });
+const runUrl = (run) => `https://www.ncbi.nlm.nih.gov/sra/${run}`;
+const browserUrl = (version) => `https://www.ncbi.nlm.nih.gov/pathogens/isolates/#erd_group:${version}`;
+
+function addWorkingDays(from, n) {
+  const d = new Date(from);
+  let left = n;
+  while (left > 0) {
+    d.setUTCDate(d.getUTCDate() + 1);
+    const wd = d.getUTCDay();
+    if (wd !== 0 && wd !== 6) left -= 1;
+  }
+  return d.toISOString().slice(0, 10);
+}
+
+async function jira(path, init) {
+  const res = await api.asApp().requestJira(path, init ? { headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, ...init } : undefined);
+  const body = res.status === 204 ? null : await res.json().catch(() => null);
+  if (!res.ok) throw new Error(`Jira HTTP ${res.status}: ${JSON.stringify(body).slice(0, 300)}`);
+  return body;
+}
+
+async function subtaskTypeId(projectId) {
+  const key = `subtaskType:${projectId}`;
+  const cached = await kvs.get(key);
+  if (cached) return cached;
+  const meta = await jira(route`/rest/api/3/issue/createmeta/${projectId}/issuetypes`);
+  const type = (meta.issueTypes || []).find((t) => t.subtask);
+  if (!type) throw new Error('This space has no subtask work type');
+  await kvs.set(key, type.id);
+  return type.id;
+}
+
+// The isolates each kind of task is about.
+function isolatesFor(task, d, n) {
+  if (task.kind === 'new-country') return d.isolates.filter((i) => i.country === task.country);
+  if (task.kind === 'first-non-clinical') { const runs = new Set(d.firstNonClinical.map((f) => f.run)); return d.isolates.filter((i) => runs.has(i.run)); }
+  if (task.kind === 'growth') return d.isolates.filter((i) => i.snpsToIndex != null && i.snpsToIndex <= n);
+  if (task.kind === 'metadata') { const runs = new Set(d.missingMetadata.filter((m) => m.noDate).map((m) => m.run)); return d.isolates.filter((i) => runs.has(i.run)); }
+  return d.isolates;
+}
+
+const isolateLine = (i) => [
+  link(i.run || i.target, runUrl(i.run || i.target)),
+  text(`, ${i.country || 'country not stated'}, added to NCBI ${i.added || 'date not stated'}, ${i.snpsToIndex == null ? 'distance not available' : `${i.snpsToIndex} SNP${i.snpsToIndex === 1 ? '' : 's'} from the nearest index isolate`}${i.source ? `, ${i.source}` : ''}`),
+];
+
+async function raiseTask({ issue, task, d, watch, cluster, roles }) {
+  const isolates = isolatesFor(task, d, watch.n);
+  const owner = roles[task.role] || null;
+  const desc = doc(
+    para(text(`Raised by Cluster Watch when NCBI cluster `), link(cluster.version, browserUrl(cluster.version)), text(` changed (release ${cluster.release}).`)),
+    para(text(`Suggested owner: the ${ROLE[task.role] || task.role}.`)),
+    para(text(`${isolates.length} isolate${isolates.length === 1 ? '' : 's'}:`)),
+    bullets(isolates.slice(0, 50).map(isolateLine)),
+    ...(isolates.length > 50 ? [para(text(`and ${isolates.length - 50} more, listed in the Cluster Watch panel.`))] : []),
+  );
+  if (ROLLED_UP.has(task.kind)) {
+    const open = await kvs.get(openKey(issue.key, task.kind));
+    if (open) {
+      const cur = await api.asApp().requestJira(route`/rest/api/3/issue/${open}?fields=status`);
+      const body = cur.ok ? await cur.json() : null;
+      if (body && body.fields.status.statusCategory.key !== 'done') {
+        await jira(route`/rest/api/3/issue/${open}/comment`, { method: 'POST', body: JSON.stringify({ body: doc(para(text(task.summary)), ...desc.content.slice(2)) }) });
+        return { key: open, kind: task.kind, updated: true };
+      }
+    }
+  }
+  const fields = {
+    project: { id: issue.fields.project.id },
+    parent: { key: issue.key },
+    issuetype: { id: await subtaskTypeId(issue.fields.project.id) },
+    summary: task.summary.slice(0, 250),
+    description: desc,
+    duedate: addWorkingDays(new Date(), DUE_WORKING_DAYS[task.kind] || 3),
+    labels: ['cluster-watch', `cw-${task.kind}`],
+    ...(owner ? { assignee: { accountId: owner } } : {}),
+  };
+  const created = await jira(route`/rest/api/3/issue`, { method: 'POST', body: JSON.stringify({ fields }) });
+  if (ROLLED_UP.has(task.kind)) await kvs.set(openKey(issue.key, task.kind), created.key);
+  return { key: created.key, kind: task.kind, created: true };
+}
+
+// Checks one investigation. cluster may be passed in when several investigations watch it.
+export async function checkInvestigation(issueKey, { cluster } = {}) {
+  const watch = await getWatch(issueKey);
+  if (!watch) return { issueKey, skipped: 'no watch' };
+  const current = cluster || (await loadCluster(watch.pds));
+  const seen = await kvs.get(seenKey(issueKey));
+  if (!seen) return { issueKey, baseline: await setBaseline(issueKey, current) };
+
+  const before = new Set(seen.targets);
+  const members = annotate({ members: current.members.map(expand), newick: current.newick }, watch.indexRuns);
+  const prev = members.filter((m) => before.has(m.target_acc));
+  const d = diffVersions({ prev, next: members, withinSnps: watch.n });
+  if (d.added === 0) {
+    await kvs.set(seenKey(issueKey), { ...seen, version: current.version, release: current.release, at: new Date().toISOString() });
+    return { issueKey, version: current.version, added: 0 };
+  }
+
+  const issue = await jira(route`/rest/api/3/issue/${issueKey}?fields=status,project`);
+  const closed = issue.fields.status.statusCategory.key === 'done';
+  const roles = (await kvs.get(settingsKey)) || {};
+  const tasks = tasksFor(d, { investigationClosed: closed });
+  const raised = [];
+  for (const task of tasks) raised.push(await raiseTask({ issue, task, d, watch, cluster: current, roles }));
+
+  const countries = Object.entries(d.byCountry).sort((a, b) => b[1] - a[1]).map(([c, k]) => `${countryName(c)} ${k}`).join(', ');
+  const since = seen.version ? `since ${seen.version}` : seen.asOf ? `since ${seen.asOf}` : 'since the last check';
+  await jira(route`/rest/api/3/issue/${issueKey}/comment`, {
+    method: 'POST',
+    body: JSON.stringify({ body: doc(
+      para(text('Cluster Watch: ', [{ type: 'strong' }]), link(current.version, browserUrl(current.version)), text(` (NCBI release ${current.release}) has ${d.added} new isolate${d.added === 1 ? '' : 's'} ${since}: ${countries}. ${d.addedWithin} within ${watch.n} SNP${watch.n === 1 ? '' : 's'} of an index isolate; the cluster now holds ${d.total}.`)),
+      para(text(raised.length ? `Tasks: ${raised.map((r) => `${r.key}${r.updated ? ' (updated)' : ''}`).join(', ')}.` : 'No task: the new isolates are further than the SNP threshold from the index isolates.')),
+    ) }),
+  });
+
+  let graph = null;
+  try {
+    const watchers = [issueKey];
+    graph = await writeClusterVersion({
+      cluster: { pds: current.version, members: current.members.map(expand).map((m) => ({ ...m, isolation_source: m.source })) },
+      release: current.release, organism: current.group || 'Salmonella', issueKeys: watchers,
+    });
+    graph = { ok: true, objectId: graph.objectId };
+  } catch (e) {
+    graph = { ok: false, error: String(e.message || e) };
+  }
+
+  await kvs.set(seenKey(issueKey), { version: current.version, release: current.release, asOf: null, targets: current.members.map((m) => m.t), at: new Date().toISOString() });
+  return { issueKey, version: current.version, added: d.added, raised, graph };
+}

@@ -6,9 +6,9 @@ import React, { useEffect, useMemo, useState } from 'react';
 import ForgeReconciler, {
   Box, Button, DynamicTable, EmptyState, ErrorMessage, Form, FormFooter, FormSection, Heading,
   HelperMessage, Inline, Label, Link, Lozenge, RequiredAsterisk, SectionMessage, SectionMessageAction, Select, Spinner,
-  Stack, StackBarChart, Tab, TabList, TabPanel, Tabs, Tag, TagGroup, Text, Textfield, useForm, xcss,
+  Stack, StackBarChart, Tab, TabList, TabPanel, Tabs, Text, Textfield, useForm, xcss,
 } from '@forge/react';
-import { invoke } from '@forge/bridge';
+import { invoke, view } from '@forge/bridge';
 import { replay } from '../watch/replay.js';
 
 const N_OPTIONS = [0, 1, 2, 3, 5, 10].map((n) => ({ label: `${n} SNP${n === 1 ? '' : 's'}`, value: n }));
@@ -152,17 +152,23 @@ function Replay({ members, n, events }) {
           <Stack space="space.150">
             <Heading size="small">{longDate(s.date)}</Heading>
             <Text>{`NCBI added ${plural(s.added, 'isolate')}. The cluster now holds ${s.total}.`}</Text>
-            <Inline space="space.100" shouldWrap>
-              {s.isolates.slice(0, 12).map((x) => (
-                <Tag key={x.run} text={`${x.run} · ${x.country || 'not stated'} · ${x.snps == null ? 'n/a' : plural(x.snps, 'SNP')}`} color={x.snps != null && x.snps <= n ? 'greenLight' : 'greyLight'} />
-              ))}
-              {s.isolates.length > 12 ? <Text size="small">{`and ${s.isolates.length - 12} more`}</Text> : null}
-            </Inline>
+            <DynamicTable
+              head={{ cells: [{ key: 'run', content: 'Run' }, { key: 'country', content: 'Country' }, { key: 'snps', content: 'SNPs to index' }] }}
+              rows={s.isolates.map((x) => ({
+                key: x.run,
+                cells: [
+                  { key: 'run', content: x.run },
+                  { key: 'country', content: x.country || 'not stated' },
+                  { key: 'snps', content: x.snps == null ? 'n/a' : <Lozenge appearance={x.snps <= n ? 'success' : 'default'}>{String(x.snps)}</Lozenge> },
+                ],
+              }))}
+              rowsPerPage={5}
+            />
             <Text weight="medium">{s.tasks.length ? 'Tasks Cluster Watch raises on this investigation' : 'No task'}</Text>
             {s.tasks.length ? (
               <Stack space="space.100">
                 {s.tasks.map((t, k) => (
-                  <Inline key={k} space="space.100" alignBlock="center" shouldWrap>
+                  <Inline key={k} space="space.100" alignBlock="baseline" shouldWrap>
                     <Lozenge appearance={(KIND[t.kind] || {}).appearance || 'default'}>{(KIND[t.kind] || {}).label || t.kind}</Lozenge>
                     <Text>{t.summary}</Text>
                     <Text size="small" color="color.text.subtlest">{`for the ${ROLE[t.role] || t.role}`}</Text>
@@ -180,11 +186,34 @@ function Replay({ members, n, events }) {
   );
 }
 
+function CheckResult({ res }) {
+  if (!res.ok) return <SectionMessage appearance="error" title="The check did not finish"><Text>{res.error || 'Unknown error'}</Text></SectionMessage>;
+  if (res.baseline) return <SectionMessage appearance="information" title="Watching from now"><Text>{`Cluster Watch recorded the ${res.baseline.members} isolates already in the cluster. Changes from here on become tasks.`}</Text></SectionMessage>;
+  if (!res.added) return <SectionMessage appearance="success" title="No change"><Text>{`${res.version} has no isolates this investigation has not already seen. Cluster Watch also checks every hour.`}</Text></SectionMessage>;
+  const keys = (res.raised || []).map((r) => `${r.key}${r.updated ? ' (updated)' : ''}`).join(', ');
+  return (
+    <SectionMessage appearance="success" title={`${res.added} new isolate${res.added === 1 ? '' : 's'} in ${res.version}`}>
+      <Text>{keys ? `Tasks raised on this investigation: ${keys}. A comment above the activity log sums up the change.` : 'No task: the new isolates are further than the SNP threshold from the index isolates.'}</Text>
+    </SectionMessage>
+  );
+}
+
 function Panel() {
   const [data, setData] = useState(null);
   const [n, setN] = useState(null);
   const [editing, setEditing] = useState(false);
   const [loadError, setLoadError] = useState(null);
+  const [checking, setChecking] = useState(false);
+  const [checkResult, setCheckResult] = useState(null);
+
+  const checkNow = async () => {
+    setChecking(true);
+    setCheckResult(null);
+    const res = await invoke('checkNow').catch((e) => ({ ok: false, error: String(e && e.message ? e.message : e) }));
+    setChecking(false);
+    setCheckResult(res);
+    if (res && res.raised && res.raised.length) view.refresh().catch(() => {});
+  };
 
   const load = () => {
     setData(null);
@@ -299,16 +328,24 @@ function Panel() {
       <Inline space="space.200" alignBlock="center" shouldWrap>
         <Stack space="space.050">
           <Text size="small" weight="medium">Index isolates</Text>
-          <TagGroup>
-            {indexMembers.map((m) => <Tag key={m.run} text={`${m.run} · ${m.country || 'not stated'} · ${longDate(m.added)}`} color="purpleLight" />)}
-          </TagGroup>
+          {indexMembers.map((m) => (
+            <Inline key={m.run} space="space.100" alignBlock="center">
+              <Lozenge appearance="discovery">{m.run}</Lozenge>
+              <Text size="small">{`${m.country || 'country not stated'}, added ${longDate(m.added)}`}</Text>
+            </Inline>
+          ))}
         </Stack>
         <Box xcss={xcss({ width: '220px' })}>
           <Label labelFor="n-select">SNP threshold</Label>
           <Select inputId="n-select" options={N_OPTIONS} value={N_OPTIONS.find((o) => o.value === n) || { label: `${n} SNPs`, value: n }} onChange={(o) => setN(o.value)} />
         </Box>
-        <Button appearance="subtle" onClick={() => setEditing(true)}>Change watch</Button>
+        <Inline space="space.100">
+          <Button appearance="primary" onClick={checkNow} isDisabled={checking}>{checking ? 'Checking NCBI' : 'Check now'}</Button>
+          <Button appearance="subtle" onClick={() => setEditing(true)}>Change watch</Button>
+        </Inline>
       </Inline>
+
+      {checkResult ? <CheckResult res={checkResult} /> : null}
 
       <Tabs id="cluster-watch-tabs">
         <TabList>

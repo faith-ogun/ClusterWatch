@@ -9,6 +9,8 @@ import { kvs } from '@forge/kvs';
 import { readClusterArchive } from './ncbi/archive.js';
 import { readBack, writeClusterVersion } from './graph.js';
 import { seedInvestigation } from './setup.js';
+import { getWatch, loadCluster, setBaseline } from './panel/data.js';
+import { checkInvestigation } from './watch/check.js';
 import { fetchArchive, latestRelease, readDescriptor, readNewIsolates } from './ncbi/ftp.js';
 
 const GROUP = 'Salmonella';
@@ -106,10 +108,17 @@ async function findVersion(release, pds) {
 // Web trigger: GET <url>?project=KEY runs the spike and returns its report as JSON.
 export async function webSpike(request) {
   const q = request.queryParameters || {};
-  if (q.action && q.action[0] === 'seed' && q.project) {
-    const out = await seedInvestigation(q.project[0]).catch((e) => ({ error: String(e.message || e) }));
-    return { statusCode: 200, headers: { 'Content-Type': ['application/json'] }, body: JSON.stringify(out, null, 2) };
+  const json = (out) => ({ statusCode: 200, headers: { 'Content-Type': ['application/json'] }, body: JSON.stringify(out, null, 2) });
+  const action = q.action ? q.action[0] : null;
+  const issue = q.issue ? q.issue[0] : null;
+  if (action === 'seed' && q.project) return json(await seedInvestigation(q.project[0]).catch((e) => ({ error: String(e.message || e) })));
+  // Test and demo controls: rewind what an investigation has been told about, or run its check now.
+  if (action === 'rewind' && issue && q.asof) {
+    const watch = await getWatch(issue);
+    if (!watch) return json({ error: `no watch on ${issue}` });
+    return json(await setBaseline(issue, await loadCluster(watch.pds), { asOf: q.asof[0] }));
   }
+  if (action === 'check' && issue) return json(await checkInvestigation(issue).catch((e) => ({ error: String(e.message || e) })));
   const projectKey = q.project ? q.project[0] : null;
   const pds = q.pds ? q.pds[0] : undefined;
   const report = await runSpike({ projectKey, pds });

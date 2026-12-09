@@ -15,8 +15,8 @@ modules:
       response:
         type: dynamic
   scheduledTrigger:
-    - key: spike-hourly
-      function: spike-scheduled
+    - key: cluster-check-hourly
+      function: cluster-check
       interval: hour
   graph:connector:
     - key: ncbi-clusters
@@ -39,9 +39,9 @@ modules:
       handler: resolvers.handler
     - key: spike-web
       handler: spike.webSpike
-    - key: spike-scheduled
-      handler: spike.scheduledSpike
-      timeoutSeconds: 300
+    - key: cluster-check
+      handler: engine.hourly
+      timeoutSeconds: 600
     - key: graph-connection
       handler: graph.onConnectionChange
 resources:
