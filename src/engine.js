@@ -1,22 +1,10 @@
 // The hourly check across every watched investigation. Each cluster is read once per run, however
 // many investigations watch it, and one investigation's failure does not stop the others.
 
-import { kvs, WhereConditions } from '@forge/kvs';
-import { loadCluster } from './panel/data.js';
+import { allWatches, loadCluster } from './panel/data.js';
 import { checkInvestigation } from './watch/check.js';
 
-export async function allWatches() {
-  const out = [];
-  let cursor;
-  do {
-    let q = kvs.query().where('key', WhereConditions.beginsWith('watch:')).limit(100);
-    if (cursor) q = q.cursor(cursor);
-    const page = await q.getMany();
-    out.push(...page.results.map((r) => ({ issueKey: r.key.slice('watch:'.length), watch: r.value })));
-    cursor = page.nextCursor;
-  } while (cursor);
-  return out;
-}
+export { allWatches };
 
 export async function hourly() {
   const watches = await allWatches();

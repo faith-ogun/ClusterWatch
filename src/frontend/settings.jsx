@@ -3,12 +3,100 @@
 
 import React, { useEffect, useState } from 'react';
 import ForgeReconciler, {
-  Box, Button, Heading, Inline, Label, SectionMessage, Select, Spinner, Stack, Text, UserPicker, xcss,
+  Box, Button, Heading, Inline, Label, Lozenge, SectionMessage, SectionMessageAction, Select, Spinner, Stack, Text, UserPicker, xcss,
 } from '@forge/react';
-import { invoke } from '@forge/bridge';
+import { invoke, router } from '@forge/bridge';
 
 const N_OPTIONS = [0, 1, 2, 3, 5, 10].map((n) => ({ label: `${n} SNP${n === 1 ? '' : 's'}`, value: n }));
 const card = xcss({ backgroundColor: 'color.background.neutral.subtle', borderColor: 'color.border', borderWidth: 'border.width', borderStyle: 'solid', borderRadius: 'border.radius', padding: 'space.200' });
+
+
+// The demo loader: four steps run one after another, each shown as it finishes.
+const STEPS = [
+  { key: 'space', label: 'Jira space "Outbreak investigations" (OI)' },
+  { key: 'investigation', label: 'The investigation, watching NCBI cluster PDS000253857' },
+  { key: 'check', label: 'Changes since 14 Feb 2026 raised as tasks' },
+  { key: 'brief', label: 'Confluence brief for 9 to 15 Feb 2026, the week Irish isolates joined' },
+];
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const longDate = (iso) => { const [y, m, d] = iso.slice(0, 10).split('-').map(Number); return `${d} ${MONTHS[m - 1]} ${y}`; };
+
+function stepDetail(step, r) {
+  if (!r) return null;
+  if (!r.ok) return step === 'brief' ? `${r.error} The weekly brief needs Confluence on this site; everything else works without it.` : r.error;
+  if (step === 'space') return r.created ? `Made the space ${r.key}.` : `Using ${r.key}, already on this site.`;
+  if (step === 'investigation') return `${r.key}${r.owners && r.owners !== 'kept' ? `, assigned to ${r.owners}, who owns every kind of task for now (change it below)` : ''}.`;
+  if (step === 'check') return r.skipped ? `Already loaded: ${r.tasks.length} tasks (${r.tasks.join(', ')}).` : `${r.added} isolates added to the cluster since 14 Feb 2026, raised as tasks ${r.tasks.join(', ')}.`;
+  if (step === 'brief') return `Written: ${r.title}.`;
+  return null;
+}
+
+function StepRow({ step, result, active }) {
+  let status = <Lozenge>Waiting</Lozenge>;
+  if (active) status = <Spinner size="small" label="Working" />;
+  else if (result && result.ok) status = <Lozenge appearance="success">Done</Lozenge>;
+  else if (result) status = <Lozenge appearance={step.key === 'brief' ? 'moved' : 'removed'}>{step.key === 'brief' ? 'Skipped' : 'Failed'}</Lozenge>;
+  const detail = stepDetail(step.key, result);
+  return (
+    <Stack space="space.050">
+      <Inline space="space.100" alignBlock="center">{status}<Text>{step.label}</Text></Inline>
+      {detail ? <Text>{detail}</Text> : null}
+    </Stack>
+  );
+}
+
+function Demo({ initial, onLoaded }) {
+  const [running, setRunning] = useState(false);
+  const [current, setCurrent] = useState(null);
+  const [res, setRes] = useState({});
+  const started = Object.keys(res).length > 0 || running;
+
+  const run = async () => {
+    setRunning(true);
+    setRes({});
+    const out = {};
+    for (const step of STEPS) {
+      setCurrent(step.key);
+      const r = await invoke('demoStep', { step: step.key }).catch((e) => ({ ok: false, error: String(e && e.message ? e.message : e) }));
+      out[step.key] = r;
+      setRes({ ...out });
+      if (!r.ok) break;
+    }
+    setCurrent(null);
+    setRunning(false);
+    onLoaded();
+  };
+
+  const key = (res.investigation && res.investigation.key) || (initial && initial.key);
+  const loaded = res.check ? res.check.ok : !!(initial && initial.tasks);
+  const brief = (res.brief && res.brief.ok && res.brief) || (!started && initial && initial.brief) || null;
+
+  return (
+    <Box xcss={card}>
+      <Stack space="space.200">
+        <Heading size="small">Try it on a real outbreak</Heading>
+        <Text>Loads the 2026 Salmonella Bovismorbificans ST377 outbreak linked to sprouted seeds, with its real NCBI cluster. Cluster Watch starts watching the cluster as it stood on 14 Feb 2026, the day before Irish isolates matched it, then catches up to today: each change since becomes a task with an owner and a due date. It also writes the Confluence brief for the week the Irish isolates joined. It takes about half a minute.</Text>
+        {!started && initial && initial.key ? <Text>{`Loaded on ${longDate(initial.at)}: ${initial.key}. Loading it again is safe; it never raises the same tasks twice.`}</Text> : null}
+        <Inline space="space.150" alignBlock="center">
+          <Button appearance="primary" onClick={run} isDisabled={running}>{running ? 'Loading' : 'Load the demo investigation'}</Button>
+        </Inline>
+        {started ? <Stack space="space.150">{STEPS.map((step) => <StepRow key={step.key} step={step} result={res[step.key]} active={current === step.key} />)}</Stack> : null}
+        {!running && key && loaded ? (
+          <SectionMessage
+            appearance="success"
+            title={`Ready: ${key}`}
+            actions={[
+              <SectionMessageAction key="open" onClick={() => router.navigate(`/browse/${key}`)}>Open the investigation</SectionMessageAction>,
+              ...(brief ? [<SectionMessageAction key="brief" onClick={() => router.open(brief.url)}>Open the brief</SectionMessageAction>] : []),
+            ]}
+          >
+            <Text>{`On ${key}, the Cluster Watch panel shows the cluster, its tasks and the Replay tab, which steps through 2026 day by day. Then open Ask Rovo, choose the Cluster Watch agent and try one of its suggested questions.`}</Text>
+          </SectionMessage>
+        ) : null}
+      </Stack>
+    </Box>
+  );
+}
 
 function Settings() {
   const [data, setData] = useState(null);
@@ -17,15 +105,19 @@ function Settings() {
   const [saving, setSaving] = useState(false);
   const [result, setResult] = useState(null);
 
-  useEffect(() => {
+  const [version, setVersion] = useState(0);
+
+  const load = () =>
     invoke('getSettings').then((d) => {
       setData(d);
       setN(d.n);
       const r = {};
       for (const role of d.roleList) if (d.roles[role.key]) r[role.key] = { id: d.roles[role.key], name: d.names[role.key] };
       setRoles(r);
+      setVersion((v) => v + 1);
     });
-  }, []);
+
+  useEffect(() => { load(); }, []);
 
   if (!data) return <Inline space="space.100" alignBlock="center"><Spinner size="small" /><Text>Loading settings</Text></Inline>;
 
@@ -41,6 +133,8 @@ function Settings() {
 
   return (
     <Stack space="space.300">
+      <Demo initial={data.demo} onLoaded={load} />
+
       <Stack space="space.100">
         <Text>Each change Cluster Watch finds in a watched NCBI cluster becomes a task on the investigation. Pick the person who does each job in your team; their tasks are assigned to them with a due date.</Text>
       </Stack>
@@ -50,7 +144,7 @@ function Settings() {
           <Heading size="small">Who owns each kind of task</Heading>
           {data.roleList.map((role) => (
             <UserPicker
-              key={role.key}
+              key={`${role.key}-${version}`}
               name={role.key}
               label={role.name}
               description={role.does}

@@ -6,7 +6,7 @@ import api, { route } from '@forge/api';
 import { kvs } from '@forge/kvs';
 import { saveWatch } from './panel/data.js';
 
-const DEMO = {
+export const DEMO = {
   summary: 'Salmonella Bovismorbificans ST377, sprouted seeds, 2026',
   description: 'Multi-country outbreak linked to alfalfa sprouted seeds traded from Italy. EpiPulse event 2026-FWD-00040. Patient details stay in the case system; this work item tracks the NCBI cluster and the actions it raises.',
   pds: 'PDS000253857',

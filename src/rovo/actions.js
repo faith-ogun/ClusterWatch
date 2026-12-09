@@ -35,22 +35,34 @@ function investigationFrom(payload) {
   return fromContext && KEY_RE.test(String(fromContext).toUpperCase()) ? String(fromContext).toUpperCase() : null;
 }
 
-// Can the person asking see this work item? Checked as the user; if the user's own token is not
-// available to the action, Jira is asked as the app and the answer says so in the log.
-async function visibleSummary(issueKey) {
-  const path = route`/rest/api/3/issue/${issueKey}?fields=summary,status`;
-  try {
-    const res = await api.asUser().requestJira(path);
-    if (res.status === 403 || res.status === 404) return null;
-    if (res.ok) { const b = await res.json(); return { summary: b.fields.summary, status: b.fields.status.name }; }
-  } catch (e) {
-    console.log(JSON.stringify({ rovo: 'asUser unavailable, checked as app', error: String(e.message || e).slice(0, 120) }));
+// Can the person asking see this work item? Rovo actions run without the user's own token
+// (AUTH_TYPE_UNAVAILABLE, seen 9 Dec), so the app asks Jira whether that person, by account id,
+// has Browse permission on the work item. With no account id the answer is no: the agent never
+// describes an investigation to someone it cannot vouch for.
+function askerOf(payload, context) {
+  const id = (context && context.principal && context.principal.accountId)
+    || (context && context.accountId)
+    || (payload && payload.context && (payload.context.accountId || (payload.context.principal || {}).accountId));
+  const ok = typeof id === 'string' && /^[A-Za-z0-9:_-]{10,128}$/.test(id);
+  if (!ok) console.log(JSON.stringify({ rovo: 'no asker', contextKeys: Object.keys(context || {}), payloadContextKeys: Object.keys((payload && payload.context) || {}) }));
+  return ok ? id : null;
+}
+
+async function visibleSummary(issueKey, accountId) {
+  if (!accountId) return null;
+  const allowed = await api.asApp().requestJira(route`/rest/api/3/user/permission/search?permissions=BROWSE_PROJECTS&issueKey=${issueKey}&accountId=${accountId}`);
+  if (!allowed.ok) {
+    console.log(JSON.stringify({ rovo: 'permission check failed', issueKey, status: allowed.status }));
+    return null;
   }
-  const res = await api.asApp().requestJira(path);
+  if (!(await allowed.json()).some((u) => u.accountId === accountId)) return null;
+  const res = await api.asApp().requestJira(route`/rest/api/3/issue/${issueKey}?fields=summary,status`);
   if (!res.ok) return null;
   const b = await res.json();
   return { summary: b.fields.summary, status: b.fields.status.name };
 }
+
+const NO_ASKER = { error: 'Cluster Watch could not tell who is asking, so it shows nothing. Try again from Rovo while signed in to this site.' };
 
 const taskLine = (t, base) => ({
   key: t.key, url: `${base}/browse/${t.key}`, task: t.summary, owner: t.owner || 'no owner yet',
@@ -64,11 +76,13 @@ function countBy(list, f) {
 }
 
 // What the team is watching: one line per investigation the person can see.
-export async function listInvestigations() {
+export async function listInvestigations(payload = {}, context = {}) {
+  const asker = askerOf(payload, context);
+  if (!asker) return NO_ASKER;
   const base = await siteUrl();
   const out = [];
   for (const { issueKey, watch } of await allWatches()) {
-    const issue = await visibleSummary(issueKey);
+    const issue = await visibleSummary(issueKey, asker);
     if (!issue) continue;
     const cached = await kvs.get(`cluster:${watch.pds.split('.')[0]}`);
     const [tasks, brief] = await Promise.all([tasksOf(issueKey).catch(() => []), getBriefState(issueKey).catch(() => null)]);
@@ -91,10 +105,12 @@ export async function listInvestigations() {
 }
 
 // What changed on one investigation since a date (default: seven days ago).
-export async function investigationChanges(payload = {}) {
+export async function investigationChanges(payload = {}, context = {}) {
+  const asker = askerOf(payload, context);
+  if (!asker) return NO_ASKER;
   const issueKey = investigationFrom(payload);
   if (!issueKey) return { error: 'Say which investigation, for example OI-2, or ask from the investigation in Jira.' };
-  const issue = await visibleSummary(issueKey);
+  const issue = await visibleSummary(issueKey, asker);
   if (!issue) return { error: `${issueKey} does not exist or you cannot see it.` };
   const watch = await getWatch(issueKey);
   if (!watch) return { error: `${issueKey} is not watching a cluster yet.` };
@@ -127,7 +143,9 @@ export async function investigationChanges(payload = {}) {
 
 // Which investigations has an isolate touched? Searches each investigation's current cluster and
 // its history (isolates that have since left the cluster stay in the history), plus the tasks.
-export async function findIsolate(payload = {}) {
+export async function findIsolate(payload = {}, context = {}) {
+  const asker = askerOf(payload, context);
+  if (!asker) return NO_ASKER;
   const q = String(payload.isolate || '').trim().toUpperCase();
   if (!/^[A-Z0-9_.]{6,}$/.test(q)) return { error: 'Give a run (SRR, ERR or DRR), BioSample (SAMN, SAMEA) or NCBI isolate (PDT) accession.' };
   const base = await siteUrl();
@@ -144,7 +162,7 @@ export async function findIsolate(payload = {}) {
     const arrived = history.find((h) => (h.added || []).some(matches));
     const left = arrived ? history.find((h) => h.at > arrived.at && (h.removed || []).includes(((arrived.added || []).find(matches) || {}).t)) : null;
     if (!current && !arrived) continue;
-    const issue = await visibleSummary(issueKey);
+    const issue = await visibleSummary(issueKey, asker);
     if (!issue) continue;
     found.push({
       investigation: issueKey, url: `${base}/browse/${issueKey}`, summary: issue.summary, status: issue.status,
@@ -166,10 +184,12 @@ export async function findIsolate(payload = {}) {
 }
 
 // Writes (or rebuilds) the weekly Confluence brief for the week ending on a date (default today).
-export async function writeBriefAction(payload = {}) {
+export async function writeBriefAction(payload = {}, context = {}) {
+  const asker = askerOf(payload, context);
+  if (!asker) return NO_ASKER;
   const issueKey = investigationFrom(payload);
   if (!issueKey) return { error: 'Say which investigation, for example OI-2.' };
-  if (!(await visibleSummary(issueKey))) return { error: `${issueKey} does not exist or you cannot see it.` };
+  if (!(await visibleSummary(issueKey, asker))) return { error: `${issueKey} does not exist or you cannot see it.` };
   const end = ISO.test(String(payload.weekEnding || '')) ? payload.weekEnding : undefined;
   try {
     const r = await writeBrief(issueKey, { end });
@@ -180,10 +200,12 @@ export async function writeBriefAction(payload = {}) {
 }
 
 // Checks NCBI now for one investigation; any change becomes tasks as in the hourly check.
-export async function checkNowAction(payload = {}) {
+export async function checkNowAction(payload = {}, context = {}) {
+  const asker = askerOf(payload, context);
+  if (!asker) return NO_ASKER;
   const issueKey = investigationFrom(payload);
   if (!issueKey) return { error: 'Say which investigation, for example OI-2.' };
-  if (!(await visibleSummary(issueKey))) return { error: `${issueKey} does not exist or you cannot see it.` };
+  if (!(await visibleSummary(issueKey, asker))) return { error: `${issueKey} does not exist or you cannot see it.` };
   const base = await siteUrl();
   try {
     const r = await checkInvestigation(issueKey);

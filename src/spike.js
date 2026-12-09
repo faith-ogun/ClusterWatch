@@ -6,6 +6,8 @@
 
 import { writeBrief } from './brief/publish.js';
 import * as rovo from './rovo/actions.js';
+import { demoBrief, demoCheck, demoInvestigation, demoSpace, removeDemo } from './demo.js';
+import { getSettings } from './settings.js';
 import api, { fetch, route } from '@forge/api';
 import { kvs } from '@forge/kvs';
 import { readClusterArchive } from './ncbi/archive.js';
@@ -129,8 +131,31 @@ export async function webSpike(request) {
     const fns = { list: rovo.listInvestigations, changes: rovo.investigationChanges, isolate: rovo.findIsolate };
     const f = fns[q.fn[0]];
     const arg = { investigation: issue || undefined, since: q.since ? q.since[0] : undefined, isolate: q.isolate ? q.isolate[0] : undefined };
-    return json(f ? await f(arg).catch((e) => ({ error: String(e.message || e) })) : { error: 'fn is list, changes or isolate' });
+    // Asks as a named person: ?as=lead uses the outbreak lead from settings, ?as=<accountId> anyone else.
+    const as = q.as ? q.as[0] : null;
+    const accountId = as === 'lead' ? (await getSettings()).roles.lead : as;
+    return json(f ? await f(arg, { principal: { accountId } }).catch((e) => ({ error: String(e.message || e) })) : { error: 'fn is list, changes or isolate' });
   }
+  // The demo loader end to end on a test space (for example OIT), then its removal.
+  if (action === 'demo' && q.space) {
+    const spaceKey = q.space[0];
+    const accountId = (await getSettings()).roles.lead;
+    const panelKey = 'ari:cloud:ecosystem::extension/46f13a2b-a586-4722-99d6-b9ce0cdcbccf/609d571c-e01e-4117-9d71-6bcc6853a7bb/static/cluster-watch-panel';
+    const out = [];
+    for (const [name, f] of [['space', demoSpace], ['investigation', demoInvestigation], ['check', demoCheck], ['brief', demoBrief]]) {
+      const t0 = Date.now();
+      try { const r = await f({ accountId, spaceKey, panelKey }); out.push({ step: name, ms: Date.now() - t0, ...r }); } catch (e) { out.push({ step: name, ms: Date.now() - t0, error: String(e.message || e) }); break; }
+    }
+    return json(out);
+  }
+  if (action === 'props' && issue) {
+    const res = await api.asApp().requestJira(route`/rest/api/2/issue/${issue}/properties`);
+    const keys = res.ok ? (await res.json()).keys.map((k) => k.key) : [];
+    const values = {};
+    for (const k of keys.filter((x) => x.includes('cluster-watch-panel'))) values[k] = await (await api.asApp().requestJira(route`/rest/api/2/issue/${issue}/properties/${encodeURIComponent(k)}`)).json();
+    return json({ status: res.status, keys, values });
+  }
+  if (action === 'undemo' && q.space) return json(await removeDemo({ spaceKey: q.space[0] }).catch((e) => ({ error: String(e.message || e) })));
   if (action === 'brief' && issue) return json(await writeBrief(issue, { end: q.end ? q.end[0] : undefined }).catch((e) => ({ error: String(e.message || e) })));
   if (action === 'check' && issue) return json(await checkInvestigation(issue).catch((e) => ({ error: String(e.message || e) })));
   const projectKey = q.project ? q.project[0] : null;

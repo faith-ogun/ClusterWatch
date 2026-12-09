@@ -6,7 +6,7 @@
 import api, { route } from '@forge/api';
 import { kvs } from '@forge/kvs';
 import { annotate, countryName, diffVersions, tasksFor } from './diff.js';
-import { getWatch, loadCluster, recordHistory, seenKey, setBaseline } from '../panel/data.js';
+import { allWatches, getWatch, loadCluster, recordHistory, seenKey, setBaseline } from '../panel/data.js';
 import { getSettings } from '../settings.js';
 import { expand } from '../panel/shape.js';
 import { writeClusterVersion } from '../graph.js';
@@ -147,7 +147,8 @@ export async function checkInvestigation(issueKey, { cluster } = {}) {
 
   let graph = null;
   try {
-    const watchers = [issueKey];
+    const watchers = (await allWatches()).filter((w) => w.watch.pds === watch.pds).map((w) => w.issueKey);
+    if (!watchers.includes(issueKey)) watchers.push(issueKey);
     graph = await writeClusterVersion({
       cluster: { pds: current.version, members: current.members.map(expand).map((m) => ({ ...m, isolation_source: m.source })) },
       release: current.release, organism: current.group || 'Salmonella', issueKeys: watchers,

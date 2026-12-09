@@ -4,7 +4,7 @@
 // panel reads NCBI at most once per release per cluster.
 
 import { fetch } from '@forge/api';
-import { kvs } from '@forge/kvs';
+import { kvs, WhereConditions } from '@forge/kvs';
 import { readClusterArchive } from '../ncbi/archive.js';
 import { fetchArchive, findClusterVersion, latestRelease, readDescriptor } from '../ncbi/ftp.js';
 import { compact, shapePanel } from './shape.js';
@@ -37,6 +37,20 @@ export async function setBaseline(issueKey, cluster, { asOf } = {}) {
   return { version: seen.version, asOf: seen.asOf, members: seen.targets.length };
 }
 const clusterKey = (base) => `cluster:${base}`;
+
+// Every investigation's watch, read from the store in pages of 100.
+export async function allWatches() {
+  const out = [];
+  let cursor;
+  do {
+    let q = kvs.query().where('key', WhereConditions.beginsWith('watch:')).limit(100);
+    if (cursor) q = q.cursor(cursor);
+    const page = await q.getMany();
+    out.push(...page.results.map((r) => ({ issueKey: r.key.slice('watch:'.length), watch: r.value })));
+    cursor = page.nextCursor;
+  } while (cursor);
+  return out;
+}
 
 export async function getWatch(issueKey) {
   return (await kvs.get(watchKey(issueKey))) || null;

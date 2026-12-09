@@ -8,6 +8,7 @@ import { getPanel, saveWatch } from './panel/data.js';
 import { checkInvestigation } from './watch/check.js';
 import { getSettings, ROLES, saveSettings, tasksOf } from './settings.js';
 import { getBriefState, writeBrief } from './brief/publish.js';
+import { demoBrief, demoCheck, demoInvestigation, demoSpace, getDemoState } from './demo.js';
 
 const SETTINGS_MODULE = 'cluster-watch-settings';
 
@@ -17,6 +18,13 @@ const issueKeyOf = (req) => req.context.extension.issue.key;
 const settingsPathOf = (req) => {
   const m = /extension\/([0-9a-f-]+)\/([0-9a-f-]+)\//.exec(req.context.localId || '');
   return m ? `/jira/settings/apps/${m[1]}/${m[2]}` : null;
+};
+
+// The panel module's id in this environment, from the settings page's own id: Jira keys the
+// "panel opened" property on a work item by it.
+const panelKeyOf = (req) => {
+  const m = /^(ari:cloud:ecosystem::extension\/[0-9a-f-]+\/[0-9a-f-]+\/static\/)/.exec(req.context.localId || '');
+  return m ? `${m[1]}cluster-watch-panel` : null;
 };
 
 export const handler = makeResolver({
@@ -42,7 +50,19 @@ export const handler = makeResolver({
 // The settings page is a Jira admin page, so only Jira admins can open it; the module check stops
 // the settings being changed from anywhere else.
 export const settingsHandler = makeResolver({
-  getSettings: async () => ({ ...(await getSettings()), roleList: ROLES }),
+  getSettings: async () => ({ ...(await getSettings()), roleList: ROLES, demo: await getDemoState().catch(() => null) }),
+  // The demo loader's four steps, run one at a time by the page. Only the OI space is used here.
+  demoStep: async (req) => {
+    if (req.context.moduleKey !== SETTINGS_MODULE) return { ok: false, error: 'The demo can only be loaded from the Cluster Watch settings page.' };
+    const steps = { space: demoSpace, investigation: demoInvestigation, check: demoCheck, brief: demoBrief };
+    const step = steps[(req.payload || {}).step];
+    if (!step) return { ok: false, error: 'Unknown step.' };
+    try {
+      return { ok: true, ...(await step({ accountId: req.context.accountId, panelKey: panelKeyOf(req) })) };
+    } catch (e) {
+      return { ok: false, error: String(e.message || e) };
+    }
+  },
   saveSettings: async (req) => {
     if (req.context.moduleKey !== SETTINGS_MODULE) return { ok: false, error: 'Settings can only be changed on the Cluster Watch settings page.' };
     return saveSettings(req.payload || {});

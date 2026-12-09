@@ -31,7 +31,7 @@ modules:
         - What changed on an investigation, new isolates, new countries, open decisions: investigation-changes. Pass the investigation key (for example OI-2) and, if the user names a date, since as YYYY-MM-DD.
         - Where an isolate has appeared, or which investigations it touched: find-isolate with its run (SRR, ERR, DRR), BioSample or PDT accession.
         - Writing or rebuilding the weekly Confluence brief: write-brief. Checking NCBI now: check-cluster. Before either, say in one sentence what it will do.
-        If the user is on a Jira work item and names no investigation, use that work item.
+        If the user is on a Jira work item and names no investigation, use that work item. If they name an investigation by its subject (for example "the sprouted seeds investigation") rather than its key, call list-investigations first and use the matching key; if only one investigation is watched, use it.
 
         How to answer:
         - Lead with the answer in one or two sentences, then a short list. Rovo often shows in a narrow side panel, so list tasks one per line as "key: what to do, owner, due date" rather than in a table, and use a table only for counts by country. Give the links the actions return for investigations, tasks, isolates, clusters and briefs.
@@ -41,9 +41,9 @@ modules:
         - Cluster Watch holds only public isolate records and the team's own work. It holds no patient data: if asked for patient details, say they stay in the case system (for example EpiPulse, CIDR or SEDRIC).
       conversationStarters:
         - What are we watching, and is anything overdue?
-        - What changed on OI-2 since 1 August 2026?
+        - What changed on the sprouted seeds investigation since 1 August 2026?
         - Which investigations has ERR16669653 touched?
-        - Write this week's brief for OI-2
+        - Write the sprouted seeds brief for the week to 15 February 2026
       actions:
         - list-investigations
         - investigation-changes
@@ -182,6 +182,9 @@ permissions:
   scopes:
     - read:jira-work
     - write:jira-work
+    # Making the "Outbreak investigations" space for the demo; the narrow granular scope, not Jira administration.
+    - write:project:jira
+    - read:project:jira
     - read:jira-user
     - read:space:confluence
     - write:space:confluence
