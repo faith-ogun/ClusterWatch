@@ -38,7 +38,7 @@ export function diffVersions({ prev, next, withinSnps = 5 }) {
   const near = added.filter((m) => m.nearestIndex && m.nearestIndex.snps <= withinSnps);
   const newCountries = [...new Set(added.map((m) => m.country).filter((c) => c && !countriesBefore.has(c)))];
   const firstNonClinical = !nonClinicalBefore ? added.filter((m) => m.epi_type && m.epi_type !== 'clinical') : [];
-  const closest = added.reduce((best, m) => (m.nearestIndex && (best == null || m.nearestIndex.snps < best.nearestIndex.snps) ? m : best), null);
+  const closest = added.reduce((best, m) => (m.nearestIndex && !m.isIndex && (best == null || m.nearestIndex.snps < best.nearestIndex.snps) ? m : best), null);
   const missingMetadata = added.filter((m) => !m.collection_date || !sourceOf(m));
 
   const byCountry = {};
@@ -61,6 +61,11 @@ export function diffVersions({ prev, next, withinSnps = 5 }) {
   };
 }
 
+// Country names that take "the" in running text, and their possessive.
+const WITH_THE = new Set(['Netherlands', 'United Kingdom', 'USA', 'United States', 'Czech Republic', 'Philippines', 'United Arab Emirates', 'Dominican Republic', 'Gambia', 'Bahamas', 'Maldives']);
+export const countryName = (c) => (WITH_THE.has(c) ? `the ${c}` : c);
+const possessive = (c) => { const n = countryName(c); return n.endsWith('s') ? `${n}'` : `${n}'s`; };
+
 // Turns a diff into the tasks Cluster Watch raises on the investigation. Each has a kind, a
 // one-line summary and a suggested owner role; due dates are set by the caller's policy.
 export function tasksFor(diff, { investigationClosed = false } = {}) {
@@ -71,7 +76,7 @@ export function tasksFor(diff, { investigationClosed = false } = {}) {
   }
   for (const c of diff.newCountries) {
     const n = diff.byCountry[c];
-    tasks.push({ kind: 'new-country', role: 'liaison', summary: `First isolate${n > 1 ? 's' : ''} from ${c} (${n}): contact ${c}'s national focal point` });
+    tasks.push({ kind: 'new-country', role: 'liaison', country: c, summary: `${n > 1 ? `First ${n} isolates` : 'First isolate'} from ${countryName(c)}: contact ${possessive(c)} national focal point` });
   }
   for (const f of diff.firstNonClinical) {
     tasks.push({ kind: 'first-non-clinical', role: 'food', summary: `First non-clinical isolate (${f.source || 'type not stated'}, ${f.country || 'country not stated'}): share with the food safety lead` });

@@ -5,10 +5,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import ForgeReconciler, {
   Box, Button, DynamicTable, EmptyState, ErrorMessage, Form, FormFooter, FormSection, Heading,
-  HelperMessage, Inline, Label, Link, Lozenge, RequiredAsterisk, SectionMessage, Select, Spinner,
-  Stack, StackBarChart, Tag, TagGroup, Text, Textfield, useForm, xcss,
+  HelperMessage, Inline, Label, Link, Lozenge, RequiredAsterisk, SectionMessage, SectionMessageAction, Select, Spinner,
+  Stack, StackBarChart, Tab, TabList, TabPanel, Tabs, Tag, TagGroup, Text, Textfield, useForm, xcss,
 } from '@forge/react';
 import { invoke } from '@forge/bridge';
+import { replay } from '../watch/replay.js';
 
 const N_OPTIONS = [0, 1, 2, 3, 5, 10].map((n) => ({ label: `${n} SNP${n === 1 ? '' : 's'}`, value: n }));
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -89,6 +90,96 @@ function WatchForm({ initial, onSaved, onCancel }) {
   );
 }
 
+const KIND = {
+  'first-seen': { label: 'cluster formed', appearance: 'new' },
+  'new-country': { label: 'new country', appearance: 'discovery' },
+  'first-non-clinical': { label: 'food or environment', appearance: 'warning' },
+  growth: { label: 'growth', appearance: 'inprogress' },
+  metadata: { label: 'missing data', appearance: 'default' },
+  reopened: { label: 'reopen?', appearance: 'removed' },
+};
+const NO_EVENTS = [];
+const ROLE = { epi: 'epidemiologist', liaison: 'international liaison', food: 'food safety lead', lab: 'lab liaison', lead: 'outbreak lead' };
+const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+// The panel's members, in the shape the replay (shared with the back end) reads.
+const forReplay = (members) => members.map((m) => ({
+  target_acc: m.target, run: m.run, country: m.country, target_creation_date: m.added, collection_date: m.collected,
+  epi_type: m.type, isolation_source: m.source, sra_center: m.centre, isIndex: m.isIndex,
+  nearestIndex: m.snps == null ? null : { run: m.nearest, snps: m.snps },
+}));
+
+function stepLabel(s) {
+  return s.kind === 'event' ? `${longDate(s.date)} · public notice` : `${longDate(s.date)} · +${plural(s.added, 'isolate')}`;
+}
+
+function Replay({ members, n, events }) {
+  const { steps, gap } = useMemo(() => replay(forReplay(members), { withinSnps: n, events }), [members, n, events]);
+  const [at, setAt] = useState(0);
+  if (!steps.length) return <Text>This cluster has fewer than two isolates, so there is nothing to replay yet.</Text>;
+  const i = Math.min(at, steps.length - 1);
+  const s = steps[i];
+  const options = steps.map((x, k) => ({ label: stepLabel(x), value: k }));
+  const matchIndex = gap ? steps.findIndex((x) => x.kind === 'change' && x.date === gap.matchDate) : -1;
+
+  return (
+    <Stack space="space.200">
+      {gap && gap.days ? (
+        <SectionMessage
+          appearance="discovery"
+          title={`${gap.days} days from the NCBI match to the first public notice`}
+          actions={[<SectionMessageAction key="go" onClick={() => setAt(matchIndex)}>{`Go to ${longDate(gap.matchDate)}`}</SectionMessageAction>]}
+        >
+          <Text>{`NCBI added ${gap.run} (${gap.country}) on ${longDate(gap.matchDate)}, ${plural(gap.snps, 'SNP')} from an index isolate. Cluster Watch would have raised a task that day. The first public notice came on ${longDate(gap.eventDate)}: ${gap.eventLabel}.`}</Text>
+        </SectionMessage>
+      ) : null}
+
+      <Inline space="space.100" alignBlock="center" shouldWrap>
+        <Button onClick={() => setAt(Math.max(0, i - 1))} isDisabled={i === 0}>Previous</Button>
+        <Box xcss={xcss({ width: '300px' })}>
+          <Select inputId="replay-step" options={options} value={options[i]} onChange={(o) => setAt(o.value)} />
+        </Box>
+        <Button onClick={() => setAt(Math.min(steps.length - 1, i + 1))} isDisabled={i === steps.length - 1}>Next</Button>
+        <Text size="small" color="color.text.subtle">{`Step ${i + 1} of ${steps.length}`}</Text>
+      </Inline>
+
+      {s.kind === 'event' ? (
+        <SectionMessage appearance="warning" title={`Public notice, ${longDate(s.date)}`}>
+          <Text>{s.label}</Text>
+        </SectionMessage>
+      ) : (
+        <Box xcss={tile}>
+          <Stack space="space.150">
+            <Heading size="small">{longDate(s.date)}</Heading>
+            <Text>{`NCBI added ${plural(s.added, 'isolate')}. The cluster now holds ${s.total}.`}</Text>
+            <Inline space="space.100" shouldWrap>
+              {s.isolates.slice(0, 12).map((x) => (
+                <Tag key={x.run} text={`${x.run} · ${x.country || 'not stated'} · ${x.snps == null ? 'n/a' : plural(x.snps, 'SNP')}`} color={x.snps != null && x.snps <= n ? 'greenLight' : 'greyLight'} />
+              ))}
+              {s.isolates.length > 12 ? <Text size="small">{`and ${s.isolates.length - 12} more`}</Text> : null}
+            </Inline>
+            <Text weight="medium">{s.tasks.length ? 'Tasks Cluster Watch raises on this investigation' : 'No task'}</Text>
+            {s.tasks.length ? (
+              <Stack space="space.100">
+                {s.tasks.map((t, k) => (
+                  <Inline key={k} space="space.100" alignBlock="center" shouldWrap>
+                    <Lozenge appearance={(KIND[t.kind] || {}).appearance || 'default'}>{(KIND[t.kind] || {}).label || t.kind}</Lozenge>
+                    <Text>{t.summary}</Text>
+                    <Text size="small" color="color.text.subtlest">{`for the ${ROLE[t.role] || t.role}`}</Text>
+                  </Inline>
+                ))}
+              </Stack>
+            ) : (
+              <Text color="color.text.subtle">{`The new isolates are more than ${plural(n, 'SNP')} from the index isolates.`}</Text>
+            )}
+          </Stack>
+        </Box>
+      )}
+      <Text size="small" color="color.text.subtlest">Rebuilt from the date NCBI first saw each isolate. On 9 Dec 2026 this matched all four snapshots NCBI still keeps of this cluster (1 Feb, 1 Mar, 5 Apr and 3 May 2026).</Text>
+    </Stack>
+  );
+}
+
 function Panel() {
   const [data, setData] = useState(null);
   const [n, setN] = useState(null);
@@ -157,6 +248,8 @@ function Panel() {
   const { members, within, countries, chart, newest } = view;
   const countryList = Object.entries(countries).sort((a, b) => b[1] - a[1]);
   const indexMembers = members.filter((m) => m.isIndex);
+  const years = [...new Set(members.map((m) => (m.added || '').slice(0, 4)).filter(Boolean))].sort();
+  const replayTitle = years.length > 1 ? `Replay ${years[0]} to ${years[years.length - 1]}` : `Replay ${years[0] || ''}`;
 
   const head = {
     cells: [
@@ -203,13 +296,6 @@ function Panel() {
         ) : null}
       </Stack>
 
-      <Inline space="space.150" shouldWrap>
-        <Metric label="Isolates in the cluster" value={members.length} />
-        <Metric label={`Within ${n} SNP${n === 1 ? '' : 's'} of an index isolate`} value={within.length} note={`${members.length - within.length} further away`} />
-        <Metric label="Countries" value={countryList.filter(([c]) => c !== 'not stated').length} note={countryList.map(([c, k]) => `${c} ${k}`).join(', ')} />
-        <Metric label="Latest isolate added" value={newest ? longDate(newest.added) : 'none'} note={newest ? `${newest.run || newest.target}, ${newest.country || 'country not stated'}` : null} />
-      </Inline>
-
       <Inline space="space.200" alignBlock="center" shouldWrap>
         <Stack space="space.050">
           <Text size="small" weight="medium">Index isolates</Text>
@@ -224,21 +310,45 @@ function Panel() {
         <Button appearance="subtle" onClick={() => setEditing(true)}>Change watch</Button>
       </Inline>
 
-      <StackBarChart
-        data={chart}
-        xAccessor="month"
-        yAccessor="isolates"
-        colorAccessor="country"
-        title="Isolates added to NCBI each month"
-        subtitle="By the country each isolate was reported from"
-        height={300}
-      />
+      <Tabs id="cluster-watch-tabs">
+        <TabList>
+          <Tab>Now</Tab>
+          <Tab>{replayTitle}</Tab>
+        </TabList>
+        <TabPanel>
+          <Box xcss={xcss({ paddingBlockStart: 'space.200', width: '100%' })}>
+            <Stack space="space.300">
+              <Inline space="space.150" shouldWrap>
+                <Metric label="Isolates in the cluster" value={members.length} />
+                <Metric label={`Within ${n} SNP${n === 1 ? '' : 's'} of an index isolate`} value={within.length} note={`${members.length - within.length} further away`} />
+                <Metric label="Countries" value={countryList.filter(([c]) => c !== 'not stated').length} note={countryList.map(([c, k]) => `${c} ${k}`).join(', ')} />
+                <Metric label="Latest isolate added" value={newest ? longDate(newest.added) : 'none'} note={newest ? `${newest.run || newest.target}, ${newest.country || 'country not stated'}` : null} />
+              </Inline>
 
-      <Stack space="space.100">
-        <Heading size="small">Isolates</Heading>
-        <Text size="small" color="color.text.subtle">{`Index isolates are highlighted. Green distances are within ${n} SNP${n === 1 ? '' : 's'} of the nearest index isolate.`}</Text>
-        <DynamicTable head={head} rows={rows} rowsPerPage={10} defaultSortKey="added" defaultSortOrder="DESC" />
-      </Stack>
+              <StackBarChart
+                data={chart}
+                xAccessor="month"
+                yAccessor="isolates"
+                colorAccessor="country"
+                title="Isolates added to NCBI each month"
+                subtitle="By the country each isolate was reported from"
+                height={300}
+              />
+
+              <Stack space="space.100">
+                <Heading size="small">Isolates</Heading>
+                <Text size="small" color="color.text.subtle">{`Index isolates are highlighted. Green distances are within ${n} SNP${n === 1 ? '' : 's'} of the nearest index isolate.`}</Text>
+                <DynamicTable head={head} rows={rows} rowsPerPage={10} defaultSortKey="added" defaultSortOrder="DESC" />
+              </Stack>
+            </Stack>
+          </Box>
+        </TabPanel>
+        <TabPanel>
+          <Box xcss={xcss({ paddingBlockStart: 'space.200', width: '100%' })}>
+            <Replay members={members} n={n} events={watch.events || NO_EVENTS} />
+          </Box>
+        </TabPanel>
+      </Tabs>
 
       <Text size="small" color="color.text.subtlest">
         {`Watching since ${longDate(watch.since)}. Cluster Watch holds public isolate metadata from NCBI only; patient data stays in your case system.`}

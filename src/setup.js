@@ -12,6 +12,11 @@ const DEMO = {
   pds: 'PDS000253857',
   indexRuns: ['SRR36996647', 'SRR37043188'],
   n: 2,
+  // Public milestones, from the ECDC-EFSA rapid outbreak assessment of 25 June 2026.
+  events: [
+    { date: '2026-04-16', label: 'Ireland reports three cases to EpiPulse (event 2026-FWD-00040)' },
+    { date: '2026-06-25', label: 'ECDC and EFSA publish their joint rapid outbreak assessment' },
+  ],
 };
 
 const adf = (text) => ({ type: 'doc', version: 1, content: [{ type: 'paragraph', content: [{ type: 'text', text }] }] });
@@ -38,6 +43,6 @@ export async function seedInvestigation(projectKey) {
     key = body.key;
     await kvs.set(marker, key);
   }
-  const watch = await saveWatch(key, { pds: DEMO.pds, indexRuns: DEMO.indexRuns, n: DEMO.n });
+  const watch = await saveWatch(key, { pds: DEMO.pds, indexRuns: DEMO.indexRuns, n: DEMO.n, events: DEMO.events });
   return { key, watch };
 }

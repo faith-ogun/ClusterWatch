@@ -45,6 +45,16 @@ function parseRuns(input) {
   return [...new Set(list.map((r) => String(r).trim().toUpperCase()).filter(Boolean))];
 }
 
+// The investigation's public milestones (an EpiPulse report, a joint assessment), shown on the
+// replay beside the cluster's own changes. Dates as YYYY-MM-DD; at most ten.
+function cleanEvents(list) {
+  if (!Array.isArray(list)) return [];
+  return list
+    .filter((e) => e && /^\d{4}-\d{2}-\d{2}$/.test(e.date) && typeof e.label === 'string' && e.label.trim())
+    .slice(0, 10)
+    .map((e) => ({ date: e.date, label: e.label.trim().slice(0, 200) }));
+}
+
 // Checks the watch against NCBI before saving it, so a typo never becomes a silent watch.
 export async function saveWatch(issueKey, input) {
   const pds = String(input.pds || '').trim().toUpperCase();
@@ -66,7 +76,8 @@ export async function saveWatch(issueKey, input) {
   const missing = indexRuns.filter((r) => !runs.has(r));
   if (missing.length) return { ok: false, error: `Not members of ${cluster.version}: ${missing.join(', ')}.` };
 
-  const watch = { pds: cluster.base, indexRuns, n, group: GROUP, since: new Date().toISOString() };
+  const events = cleanEvents(input.events !== undefined ? input.events : (await getWatch(issueKey))?.events);
+  const watch = { pds: cluster.base, indexRuns, n, group: GROUP, events, since: new Date().toISOString() };
   await kvs.set(watchKey(issueKey), watch);
   return { ok: true, watch };
 }
