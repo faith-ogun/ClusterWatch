@@ -54,7 +54,7 @@ export function clusterVersionDocument({ cluster, release, organism, issueKeys, 
     permissions: [{ accessControls: [{ principals: [{ type: 'ATLASSIAN_WORKSPACE' }] }] }],
     associations: issueKeys.length ? { set: [{ associationType: 'issueIdOrKeys', values: issueKeys }] } : undefined,
     'atlassian:document': {
-      type: { category: 'document' },
+      type: { category: 'DOCUMENT' },
       content: { mimeType: 'text/plain', text },
       labels: [cluster.pds.split('.')[0], ...cluster.members.map((m) => m.Run).filter(Boolean)].slice(0, 100),
     },
