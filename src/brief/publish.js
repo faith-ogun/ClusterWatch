@@ -66,6 +66,21 @@ async function upsertPage({ space, parentId, title, body, message }) {
   return { id: String(r.body.id), webui: r.body._links && r.body._links.webui, rebuilt: !!existing };
 }
 
+// Full-width pages, so the tables have room. A page that cannot be widened is still a brief.
+async function setFullWidth(pageId) {
+  const out = [];
+  for (const key of ['content-appearance-published', 'content-appearance-draft']) {
+    const got = await confluence(route`/wiki/api/v2/pages/${pageId}/properties?key=${key}`);
+    const prop = got.ok && got.body.results && got.body.results[0];
+    if (prop && prop.value === 'full-width') { out.push(`${key}: already`); continue; }
+    const r = prop
+      ? await confluence(route`/wiki/api/v2/pages/${pageId}/properties/${prop.id}`, { method: 'PUT', body: JSON.stringify({ key, value: 'full-width', version: { number: prop.version.number + 1 } }) })
+      : await confluence(route`/wiki/api/v2/pages/${pageId}/properties`, { method: 'POST', body: JSON.stringify({ key, value: 'full-width' }) });
+    out.push(`${key}: ${r.ok ? 'set' : `HTTP ${r.status}`}`);
+  }
+  return out.join(', ');
+}
+
 async function siteUrlOf() {
   const r = await jira(route`/rest/api/3/serverInfo`);
   if (!r.ok) throw new Error(`Jira server info: HTTP ${r.status}`);
@@ -100,13 +115,14 @@ export async function writeBrief(issueKey, { end } = {}) {
   }
   const page = await upsertPage({ space, parentId, title: brief.title, body: brief.body, message: `Rebuilt by Cluster Watch on ${longDate(today)}` });
   const url = `${siteUrl}/wiki${page.webui || `/spaces/${space.key}/pages/${page.id}`}`;
+  const width = await setFullWidth(page.id).catch((e) => String(e.message || e));
 
   await jira(route`/rest/api/3/issue/${issueKey}/remotelink`, {
     method: 'POST',
     body: JSON.stringify({ globalId: `cluster-watch:brief:${page.id}`, relationship: 'Weekly brief', object: { url, title: brief.title, summary: `${brief.summary.added} new isolates, ${brief.summary.total} in the cluster` } }),
   });
 
-  const state = { title: brief.title, url, start, end: last, at: new Date().toISOString(), summary: brief.summary, rebuilt: page.rebuilt };
+  const state = { title: brief.title, url, start, end: last, at: new Date().toISOString(), summary: brief.summary, rebuilt: page.rebuilt, width };
   const prev = (await kvs.get(stateKey(issueKey))) || {};
   await kvs.set(stateKey(issueKey), { last: state, latestEnd: prev.latestEnd && prev.latestEnd > last ? prev.latestEnd : last });
   return state;

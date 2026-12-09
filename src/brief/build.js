@@ -18,7 +18,19 @@ const clusterUrl = (version) => `https://www.ncbi.nlm.nih.gov/pathogens/isolates
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const status = (colour, title) => `<ac:structured-macro ac:name="status"><ac:parameter ac:name="colour">${colour}</ac:parameter><ac:parameter ac:name="title">${x(title)}</ac:parameter></ac:structured-macro>`;
 const panel = (name, inner) => `<ac:structured-macro ac:name="${name}"><ac:rich-text-body>${inner}</ac:rich-text-body></ac:structured-macro>`;
-const table = (head, rows) => `<table><tbody><tr>${head.map((h) => `<th>${x(h)}</th>`).join('')}</tr>${rows.map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+// widths: relative column widths; Confluence stores them as pixels on a 1800 px full-width table.
+const table = (head, rows, widths) => {
+  const total = widths ? widths.reduce((p, q) => p + q, 0) : 0;
+  const cols = widths ? `<colgroup>${widths.map((w) => `<col style="width: ${Math.round((1800 * w) / total)}.0px;" />`).join('')}</colgroup>` : '';
+  return `<table data-layout="full-width">${cols}<tbody><tr>${head.map((h) => `<th>${x(h)}</th>`).join('')}</tr>${rows.map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+};
+const taskStatus = (t) => status(t.done ? 'Green' : /progress|review/i.test(t.status) ? 'Blue' : 'Grey', t.status);
+const collectedDate = (c) => {
+  if (!c) return 'missing';
+  if (/^\d{4}-\d{2}-\d{2}$/.test(c)) return longDate(c);
+  if (/^\d{4}-\d{2}$/.test(c)) { const [y, m] = c.split('-').map(Number); return `${MONTHS[m - 1]} ${y}`; }
+  return c;
+};
 
 const NOT_STATED = 'not stated';
 const countryOf = (m) => m.country || NOT_STATED;
@@ -65,7 +77,7 @@ export function buildBrief({ issue, watch, cluster, members, start, end, tasks =
     for (const m of added) { const c = countryOf(m); counts[c] = counts[c] || { clinical: 0, other: 0, unknown: 0, total: 0 }; counts[c][typeOf(m)] += 1; counts[c].total += 1; }
     const order = sortedCountries(Object.fromEntries(Object.entries(counts).map(([c, v]) => [c, v.total])));
     const rows = order.map((c) => [x(cap(c)) + (newCountries.includes(c) ? ` ${status('Blue', 'New')}` : ''), counts[c].clinical, counts[c].other, counts[c].unknown, `<strong>${counts[c].total}</strong>`]);
-    sections.push('<h2>New isolates by country and source</h2>', table(['Country', 'Clinical', 'Food or environmental', 'Not stated', 'Total'], rows));
+    sections.push('<h2>New isolates by country and source</h2>', table(['Country', 'Clinical', 'Food or environmental', 'Not stated', 'Total'], rows, [32, 17, 17, 17, 17]));
   }
 
   const nowCounts = byCountry(now); const beforeCounts = byCountry(before);
@@ -77,10 +89,10 @@ export function buildBrief({ issue, watch, cluster, members, start, end, tasks =
   sections.push(`<h2>Decisions still open</h2>`);
   if (!open.length) sections.push(`<p>No Cluster Watch tasks are open on ${a(issueUrl, issue.key)}.</p>`);
   else {
-    sections.push(`<p>${cap(plural(open.length, 'task'))} open on ${a(issueUrl, issue.key)} when this brief was written.</p>`);
+    sections.push(`<p>${cap(plural(open.length, 'task'))} open on ${a(issueUrl, issue.key)} when this brief was written, on ${longDate(today)}.</p>`);
     sections.push(table(['Task', 'Owner', 'Due', 'Status'], open.map((t) => [
       `${a(`${siteUrl}/browse/${t.key}`, t.key)} ${x(t.summary)}`, x(t.owner || 'No owner yet'),
-      t.due ? (t.due < today ? `${status('Red', 'Overdue')} ${longDate(t.due)}` : longDate(t.due)) : 'None', x(t.status)])));
+      t.due ? (t.due < today ? `${status('Red', 'Overdue')} ${longDate(t.due)}` : longDate(t.due)) : 'None', taskStatus(t)]), [56, 16, 16, 12]));
   }
 
   if (events.length) sections.push('<h2>Public notices this week</h2>', `<ul>${events.map((e) => `<li>${longDate(e.date)}: ${x(e.label)}</li>`).join('')}</ul>`);
@@ -88,8 +100,8 @@ export function buildBrief({ issue, watch, cluster, members, start, end, tasks =
   if (added.length) {
     const shown = added.slice(0, 60);
     sections.push('<h2>The new isolates</h2>', table(['Run', 'Country', 'Type', 'Source', 'Collected', `SNPs to the nearest index isolate`, 'Added to NCBI'],
-      shown.map((m) => [m.run ? a(runUrl(m.run), m.run) : x(m.target), x(m.country || NOT_STATED), x(m.type || NOT_STATED), x(m.source || NOT_STATED), x(m.collected || 'missing'),
-        m.isIndex ? 'index isolate' : m.snps == null ? 'not in tree' : String(m.snps), longDate(m.added)])));
+      shown.map((m) => [m.run ? a(runUrl(m.run), m.run) : x(m.target), x(m.country || NOT_STATED), x(m.type || NOT_STATED), x(m.source || NOT_STATED), x(collectedDate(m.collected)),
+        m.isIndex ? 'index isolate' : m.snps == null ? 'not in tree' : String(m.snps), longDate(m.added)]), [15, 15, 12, 18, 12, 14, 14]));
     if (added.length > shown.length) sections.push(`<p>${added.length - shown.length} more are listed on ${a(clusterUrl(cluster.version), 'the NCBI cluster page')}.</p>`);
   }
 
