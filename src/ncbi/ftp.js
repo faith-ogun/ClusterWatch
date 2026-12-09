@@ -10,6 +10,7 @@ export const paths = {
     `${NCBI_BASE}/${group}/${latest ? 'latest_snps' : pdg}/Clusters/${pdg}.reference_target.new_isolates.tsv`,
   clusterArchive: (group, pdg, pds) => `${NCBI_BASE}/${group}/${pdg}/SNP_trees/${pds}.tar.gz`,
   releases: (group) => `${NCBI_BASE}/${group}/`,
+  snpTreesListing: (group, pdg) => `${NCBI_BASE}/${group}/${pdg}/SNP_trees/`,
 };
 
 // The latest release (PDG accession.version) named in the latest_snps folder listing.
@@ -58,4 +59,21 @@ export async function fetchArchive(fetchFn, group, pdg, pds) {
   const res = await fetchFn(paths.clusterArchive(group, pdg, pds));
   if (!res.ok) throw new Error(`${pds} in ${pdg}: HTTP ${res.status}`);
   return Buffer.from(await res.arrayBuffer());
+}
+
+// The cluster's current version in a release. Each release folder holds only the current
+// version of every cluster, and versions only go up, so we first try a few versions upwards from
+// the last one we knew (one HEAD each). Failing that, the release's SNP_trees listing names every
+// cluster's current version in one request (4.0 MB and 3 s for Salmonella on 9 Dec 2026), which
+// keeps us far below Forge's 100 egress requests per minute.
+export async function findClusterVersion(fetchFn, group, pdg, base, hint = 1) {
+  for (let v = Math.max(1, hint), tries = 0; tries < 6; v++, tries++) {
+    const res = await fetchFn(paths.clusterArchive(group, pdg, `${base}.${v}`), { method: 'HEAD' });
+    if (res.ok) return `${base}.${v}`;
+  }
+  const res = await fetchFn(paths.snpTreesListing(group, pdg));
+  if (!res.ok) throw new Error(`SNP_trees listing: HTTP ${res.status}`);
+  const m = (await res.text()).match(new RegExp(`${base}\\.(\\d+)\\.tar\\.gz`));
+  if (!m) throw new Error(`${base} is not in NCBI release ${pdg}`);
+  return `${base}.${m[1]}`;
 }

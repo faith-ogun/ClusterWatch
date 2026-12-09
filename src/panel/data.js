@@ -1,0 +1,89 @@
+// What the Jira panel shows: the investigation's watch (cluster, index isolates, N) and the
+// cluster's current version from NCBI, with every member's SNP distance to the nearest index
+// isolate. Cluster versions are cached per NCBI release in the app's key-value store, so the
+// panel reads NCBI at most once per release per cluster.
+
+import { fetch } from '@forge/api';
+import { kvs } from '@forge/kvs';
+import { readClusterArchive } from '../ncbi/archive.js';
+import { fetchArchive, findClusterVersion, latestRelease, readDescriptor } from '../ncbi/ftp.js';
+import { compact, shapePanel } from './shape.js';
+
+export const GROUP = 'Salmonella';
+const PDS_RE = /^PDS\d{9}(\.\d+)?$/;
+const RUN_RE = /^[SED]RR\d{6,}$/;
+
+export const watchKey = (issueKey) => `watch:${issueKey}`;
+const clusterKey = (base) => `cluster:${base}`;
+
+export async function getWatch(issueKey) {
+  return (await kvs.get(watchKey(issueKey))) || null;
+}
+
+// The current version of a cluster, from the cache when it is from the latest release.
+export async function loadCluster(pds, { versionHint } = {}) {
+  const base = pds.split('.')[0];
+  const release = await latestRelease(fetch, GROUP);
+  const cached = await kvs.get(clusterKey(base));
+  if (cached && cached.release === release) return { ...cached, fromCache: true };
+  const knownVersion = cached ? Number(cached.version.split('.')[1]) : null;
+  const hint = knownVersion || versionHint || Number(pds.split('.')[1]) || 1;
+  const version = await findClusterVersion(fetch, GROUP, release, base, hint);
+  const raw = readClusterArchive(await fetchArchive(fetch, GROUP, release, version));
+  const descriptor = await readDescriptor(fetch, GROUP, release).catch(() => null);
+  const entry = {
+    base, version, release, group: GROUP, fetchedAt: new Date().toISOString(),
+    clustersPublished: descriptor ? descriptor.clustersPublished : null,
+    newick: raw.newick, members: raw.members.map(compact),
+  };
+  await kvs.set(clusterKey(base), entry);
+  return { ...entry, fromCache: false };
+}
+
+function parseRuns(input) {
+  const list = Array.isArray(input) ? input : String(input || '').split(/[\s,;]+/);
+  return [...new Set(list.map((r) => String(r).trim().toUpperCase()).filter(Boolean))];
+}
+
+// Checks the watch against NCBI before saving it, so a typo never becomes a silent watch.
+export async function saveWatch(issueKey, input) {
+  const pds = String(input.pds || '').trim().toUpperCase();
+  if (!PDS_RE.test(pds)) return { ok: false, error: 'Enter a cluster accession such as PDS000253857 or PDS000253857.24.' };
+  const indexRuns = parseRuns(input.indexRuns);
+  if (!indexRuns.length) return { ok: false, error: 'Enter at least one index isolate run, such as SRR36996647.' };
+  const bad = indexRuns.filter((r) => !RUN_RE.test(r));
+  if (bad.length) return { ok: false, error: `These are not run accessions: ${bad.join(', ')}.` };
+  const n = Number(input.n);
+  if (!Number.isInteger(n) || n < 0 || n > 50) return { ok: false, error: 'The SNP threshold must be a whole number from 0 to 50.' };
+
+  let cluster;
+  try {
+    cluster = await loadCluster(pds);
+  } catch (e) {
+    return { ok: false, error: `NCBI could not confirm ${pds}: ${e.message}` };
+  }
+  const runs = new Set(cluster.members.map((m) => m.r));
+  const missing = indexRuns.filter((r) => !runs.has(r));
+  if (missing.length) return { ok: false, error: `Not members of ${cluster.version}: ${missing.join(', ')}.` };
+
+  const watch = { pds: cluster.base, indexRuns, n, group: GROUP, since: new Date().toISOString() };
+  await kvs.set(watchKey(issueKey), watch);
+  return { ok: true, watch };
+}
+
+// Everything the panel needs in one call. If NCBI cannot be reached, the last cached version is
+// shown with a note saying so.
+export async function getPanel(issueKey) {
+  const watch = await getWatch(issueKey);
+  if (!watch) return { watch: null };
+  let cluster;
+  let stale = null;
+  try {
+    cluster = await loadCluster(watch.pds);
+  } catch (e) {
+    cluster = await kvs.get(clusterKey(watch.pds));
+    stale = e.message;
+    if (!cluster) return { watch, error: `NCBI could not be reached: ${e.message}` };
+  }
+  return { watch, stale, cluster: shapePanel(watch, cluster) };
+}
