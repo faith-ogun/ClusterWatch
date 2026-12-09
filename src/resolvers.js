@@ -7,6 +7,7 @@ import { makeResolver } from '@forge/resolver';
 import { getPanel, saveWatch } from './panel/data.js';
 import { checkInvestigation } from './watch/check.js';
 import { getSettings, ROLES, saveSettings, tasksOf } from './settings.js';
+import { getBriefState, writeBrief } from './brief/publish.js';
 
 const SETTINGS_MODULE = 'cluster-watch-settings';
 
@@ -21,11 +22,14 @@ const settingsPathOf = (req) => {
 export const handler = makeResolver({
   getPanel: async (req) => {
     const key = issueKeyOf(req);
-    const [panel, tasks, settings] = await Promise.all([getPanel(key), tasksOf(key).catch(() => []), getSettings()]);
-    return { ...panel, tasks, defaultN: settings.n, settingsPath: settingsPathOf(req) };
+    const [panel, tasks, settings, brief] = await Promise.all([getPanel(key), tasksOf(key).catch(() => []), getSettings(), getBriefState(key).catch(() => null)]);
+    return { ...panel, tasks, brief, defaultN: settings.n, settingsPath: settingsPathOf(req) };
   },
 
   saveWatch: async (req) => saveWatch(issueKeyOf(req), req.payload || {}),
+  writeBrief: async (req) => {
+    try { return { ok: true, ...(await writeBrief(issueKeyOf(req), { end: (req.payload || {}).end })) }; } catch (e) { return { ok: false, error: String(e.message || e) }; }
+  },
   checkNow: async (req) => {
     try {
       return { ok: true, ...(await checkInvestigation(issueKeyOf(req))) };

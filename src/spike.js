@@ -4,6 +4,7 @@
 // 3. Create a Jira work item as the app (no user present), the way the scheduled check will.
 // Each step reports its own result so one failure does not hide the others.
 
+import { writeBrief } from './brief/publish.js';
 import api, { fetch, route } from '@forge/api';
 import { kvs } from '@forge/kvs';
 import { readClusterArchive } from './ncbi/archive.js';
@@ -123,6 +124,7 @@ export async function webSpike(request) {
     const b = await res.json();
     return json(res.ok ? { key: b.key, type: b.fields.issuetype.name, summary: b.fields.summary, duedate: b.fields.duedate, assignee: b.fields.assignee && b.fields.assignee.displayName, labels: b.fields.labels, parent: b.fields.parent && b.fields.parent.key, status: b.fields.status.name } : { status: res.status, body: b });
   }
+  if (action === 'brief' && issue) return json(await writeBrief(issue, { end: q.end ? q.end[0] : undefined }).catch((e) => ({ error: String(e.message || e) })));
   if (action === 'check' && issue) return json(await checkInvestigation(issue).catch((e) => ({ error: String(e.message || e) })));
   const projectKey = q.project ? q.project[0] : null;
   const pds = q.pds ? q.pds[0] : undefined;

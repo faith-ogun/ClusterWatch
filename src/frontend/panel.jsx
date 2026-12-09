@@ -157,7 +157,7 @@ function stepLabel(s) {
   return s.kind === 'event' ? `${longDate(s.date)} · public notice` : `${longDate(s.date)} · +${plural(s.added, 'isolate')}`;
 }
 
-function Replay({ members, n, events }) {
+function Replay({ members, n, events, brief }) {
   const { steps, gap } = useMemo(() => replay(forReplay(members), { withinSnps: n, events }), [members, n, events]);
   const [at, setAt] = useState(0);
   if (!steps.length) return <Text>This cluster has fewer than two isolates, so there is nothing to replay yet.</Text>;
@@ -222,11 +222,29 @@ function Replay({ members, n, events }) {
             ) : (
               <Text color="color.text.subtle">{`The new isolates are more than ${plural(n, 'SNP')} from the index isolates.`}</Text>
             )}
+            <Inline space="space.100">
+              <Button appearance="default" onClick={() => brief.write(s.date)} isDisabled={brief.writing}>{brief.writing === s.date ? 'Writing the brief' : `Write the brief for the week to ${longDate(s.date)}`}</Button>
+            </Inline>
           </Stack>
         </Box>
       )}
       <Text size="small" color="color.text.subtlest">Rebuilt from the date NCBI first saw each isolate. On 9 Dec 2026 this matched all four snapshots NCBI still keeps of this cluster (1 Feb, 1 Mar, 5 Apr and 3 May 2026).</Text>
     </Stack>
+  );
+}
+
+function BriefResult({ res }) {
+  if (!res) return null;
+  if (!res.ok) return <SectionMessage appearance="error" title="The brief was not written"><Text>{res.error || 'Unknown error'}</Text></SectionMessage>;
+  const s = res.summary || {};
+  return (
+    <SectionMessage
+      appearance="success"
+      title={`${res.rebuilt ? 'Rebuilt' : 'Written'} in Confluence: ${res.title}`}
+      actions={[<SectionMessageAction key="open" onClick={() => router.open(res.url)}>Open the brief</SectionMessageAction>]}
+    >
+      <Text>{`${plural(s.added || 0, 'new isolate')} that week, ${s.total} in the cluster, ${plural(s.openTasks || 0, 'open task')}. It is linked from this investigation.`}</Text>
+    </SectionMessage>
   );
 }
 
@@ -249,6 +267,18 @@ function Panel() {
   const [loadError, setLoadError] = useState(null);
   const [checking, setChecking] = useState(false);
   const [checkResult, setCheckResult] = useState(null);
+  const [writing, setWriting] = useState(null);
+  const [briefResult, setBriefResult] = useState(null);
+
+  const writeBriefFor = async (end) => {
+    setWriting(end || 'now');
+    setBriefResult(null);
+    const res = await invoke('writeBrief', end ? { end } : {}).catch((e) => ({ ok: false, error: String(e && e.message ? e.message : e) }));
+    setWriting(null);
+    setBriefResult(res);
+    if (res && res.ok) setData((d) => (d ? { ...d, brief: res } : d));
+  };
+  const brief = { write: writeBriefFor, writing };
 
   const checkNow = async () => {
     setChecking(true);
@@ -385,11 +415,19 @@ function Panel() {
         </Box>
         <Inline space="space.100">
           <Button appearance="primary" onClick={checkNow} isDisabled={checking}>{checking ? 'Checking NCBI' : 'Check now'}</Button>
+          <Button onClick={() => writeBriefFor(null)} isDisabled={!!writing}>{writing === 'now' ? 'Writing the brief' : "Write this week's brief"}</Button>
           <Button appearance="subtle" onClick={() => setEditing(true)}>Change watch</Button>
         </Inline>
       </Inline>
 
       {checkResult ? <CheckResult res={checkResult} /> : null}
+      <BriefResult res={briefResult} />
+      {data.brief && !briefResult ? (
+        <Inline space="space.100" alignBlock="center" shouldWrap>
+          <Text size="small" color="color.text.subtle">Latest weekly brief:</Text>
+          <Link href={data.brief.url} openNewTab>{data.brief.title}</Link>
+        </Inline>
+      ) : null}
 
       <Tabs id="cluster-watch-tabs">
         <TabList>
@@ -428,7 +466,7 @@ function Panel() {
         </TabPanel>
         <TabPanel>
           <Box xcss={xcss({ paddingBlockStart: 'space.200', width: '100%' })}>
-            <Replay members={members} n={n} events={watch.events || NO_EVENTS} />
+            <Replay members={members} n={n} events={watch.events || NO_EVENTS} brief={brief} />
           </Box>
         </TabPanel>
       </Tabs>

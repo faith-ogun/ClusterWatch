@@ -25,6 +25,9 @@ modules:
     - key: cluster-check-hourly
       function: cluster-check
       interval: hour
+    - key: brief-daily
+      function: brief-weekly
+      interval: day
   graph:connector:
     - key: ncbi-clusters
       name: NCBI Pathogen Detection
@@ -51,6 +54,9 @@ modules:
     - key: cluster-check
       handler: engine.hourly
       timeoutSeconds: 600
+    - key: brief-weekly
+      handler: brief/publish.weekly
+      timeoutSeconds: 600
     - key: graph-connection
       handler: graph.onConnectionChange
 resources:
@@ -73,6 +79,11 @@ permissions:
     - read:jira-work
     - write:jira-work
     - read:jira-user
+    - read:space:confluence
+    - write:space:confluence
+    - read:page:confluence
+    - write:page:confluence
+    - write:confluence-space
     - storage:app
     - read:object:jira
     - write:object:jira

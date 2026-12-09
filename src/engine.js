@@ -5,7 +5,7 @@ import { kvs, WhereConditions } from '@forge/kvs';
 import { loadCluster } from './panel/data.js';
 import { checkInvestigation } from './watch/check.js';
 
-async function allWatches() {
+export async function allWatches() {
   const out = [];
   let cursor;
   do {
