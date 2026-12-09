@@ -18,10 +18,22 @@ export const watchKey = (issueKey) => `watch:${issueKey}`;
 // what is new. Set when the watch is saved; asOf (YYYY-MM-DD) rewinds it for tests and demos.
 export const seenKey = (issueKey) => `seen:${issueKey}`;
 
+// The investigation's memory: every isolate it has seen arrive or leave, by cluster version, kept
+// after NCBI retires the version. The Rovo agent reads it to say which investigations an isolate touched.
+export const historyKey = (issueKey) => `history:${issueKey}`;
+const HISTORY_LIMIT = 120;
+const brief = (m) => ({ r: m.r, t: m.t, b: m.b, c: m.c, ad: m.ad });
+export async function recordHistory(issueKey, entry) {
+  const list = (await kvs.get(historyKey(issueKey))) || [];
+  list.push({ ...entry, added: (entry.added || []).map(brief) });
+  await kvs.set(historyKey(issueKey), list.slice(-HISTORY_LIMIT));
+}
+
 export async function setBaseline(issueKey, cluster, { asOf } = {}) {
   const members = asOf ? cluster.members.filter((m) => m.ad && m.ad <= asOf) : cluster.members;
   const seen = { version: asOf ? null : cluster.version, release: cluster.release, asOf: asOf || null, targets: members.map((m) => m.t), at: new Date().toISOString() };
   await kvs.set(seenKey(issueKey), seen);
+  await recordHistory(issueKey, { kind: 'baseline', version: cluster.version, release: cluster.release, asOf: asOf || null, at: seen.at, added: members, removed: [] });
   return { version: seen.version, asOf: seen.asOf, members: seen.targets.length };
 }
 const clusterKey = (base) => `cluster:${base}`;

@@ -16,6 +16,100 @@ modules:
         function: settings-resolver
       render: native
       title: Cluster Watch
+  rovo:agent:
+    - key: cluster-watch-agent
+      name: Cluster Watch
+      description: Answers questions about the NCBI Pathogen Detection clusters your outbreak investigations watch, finds where an isolate has appeared, and writes the weekly brief.
+      icon: https://cdn.jsdelivr.net/npm/@tabler/icons@3.31.0/icons/outline/virus.svg
+      prompt: |
+        You are Cluster Watch, an assistant for outbreak investigation teams who track NCBI Pathogen Detection SNP clusters from Jira.
+
+        Every count, date, isolate and task you mention must come from an action result in this conversation. Never estimate or invent one. If an action returns an error, say so plainly and suggest the next step it gives.
+
+        Which action to use:
+        - "What are we watching?", an overview, or anything overdue across investigations: list-investigations.
+        - What changed on an investigation, new isolates, new countries, open decisions: investigation-changes. Pass the investigation key (for example OI-2) and, if the user names a date, since as YYYY-MM-DD.
+        - Where an isolate has appeared, or which investigations it touched: find-isolate with its run (SRR, ERR, DRR), BioSample or PDT accession.
+        - Writing or rebuilding the weekly Confluence brief: write-brief. Checking NCBI now: check-cluster. Before either, say in one sentence what it will do.
+        If the user is on a Jira work item and names no investigation, use that work item.
+
+        How to answer:
+        - Lead with the answer in one or two sentences, then a short list or table. Give the links the actions return for investigations, tasks, isolates, clusters and briefs.
+        - Name owners and due dates for open tasks, and point out overdue tasks and tasks with no owner.
+        - Use British English, plain words and no em dashes.
+        - When asked what a term means, explain it simply: an SNP cluster is a group of bacterial genomes that differ by only a few single-letter DNA changes, so they probably share a recent source; an index isolate is a genome the team has tied to its confirmed cases; the SNP threshold is how close a new genome must be to an index isolate to count as growth.
+        - Cluster Watch holds only public isolate records and the team's own work. It holds no patient data: if asked for patient details, say they stay in the case system (for example EpiPulse, CIDR or SEDRIC).
+      conversationStarters:
+        - What are we watching, and is anything overdue?
+        - What changed on OI-2 since 1 August 2026?
+        - Which investigations has ERR16669653 touched?
+        - Write this week's brief for OI-2
+      actions:
+        - list-investigations
+        - investigation-changes
+        - find-isolate
+        - write-brief
+        - check-cluster
+  action:
+    - key: list-investigations
+      name: List watched investigations
+      function: rovo-list
+      actionVerb: GET
+      description: Lists every investigation the user can see that watches an NCBI cluster, with cluster size, growth, open and overdue tasks and the latest brief.
+    - key: investigation-changes
+      name: Changes on an investigation
+      function: rovo-changes
+      actionVerb: GET
+      description: Reports what changed on one investigation's NCBI cluster since a date (new isolates by country and type, new countries, closest isolate), its open tasks and its latest brief.
+      inputs:
+        investigation:
+          title: Investigation
+          type: string
+          required: false
+          description: The Jira key of the investigation, for example OI-2. Leave empty to use the work item the user is viewing.
+        since:
+          title: Since
+          type: string
+          required: false
+          description: Start date as YYYY-MM-DD. Leave empty for the last seven days.
+    - key: find-isolate
+      name: Find an isolate
+      function: rovo-isolate
+      actionVerb: GET
+      description: Finds which investigations an isolate has touched, now or in the past, with its cluster details, SNP distance to the index isolates and the tasks that name it.
+      inputs:
+        isolate:
+          title: Isolate
+          type: string
+          required: true
+          description: A run accession (SRR, ERR or DRR), BioSample accession (SAMN, SAMEA) or NCBI isolate accession (PDT).
+    - key: write-brief
+      name: Write the weekly brief
+      function: rovo-brief
+      actionVerb: CREATE
+      description: Writes or rebuilds the weekly Confluence brief for an investigation, for the seven days ending on a date.
+      inputs:
+        investigation:
+          title: Investigation
+          type: string
+          required: false
+          description: The Jira key of the investigation, for example OI-2. Leave empty to use the work item the user is viewing.
+        weekEnding:
+          title: Week ending
+          type: string
+          required: false
+          description: Last day of the week as YYYY-MM-DD. Leave empty for the week ending today.
+    - key: check-cluster
+      name: Check NCBI now
+      function: rovo-check
+      actionVerb: TRIGGER
+      description: Checks NCBI now for one investigation's cluster and raises tasks for any change, as the hourly check does.
+      inputs:
+        investigation:
+          title: Investigation
+          type: string
+          required: false
+          description: The Jira key of the investigation, for example OI-2. Leave empty to use the work item the user is viewing.
   webtrigger:
     - key: spike-webtrigger
       function: spike-web
@@ -57,6 +151,16 @@ modules:
     - key: brief-weekly
       handler: brief/publish.weekly
       timeoutSeconds: 600
+    - key: rovo-list
+      handler: rovo/actions.listInvestigations
+    - key: rovo-changes
+      handler: rovo/actions.investigationChanges
+    - key: rovo-isolate
+      handler: rovo/actions.findIsolate
+    - key: rovo-brief
+      handler: rovo/actions.writeBriefAction
+    - key: rovo-check
+      handler: rovo/actions.checkNowAction
     - key: graph-connection
       handler: graph.onConnectionChange
 resources:

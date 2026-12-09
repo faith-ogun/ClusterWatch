@@ -6,7 +6,7 @@
 import api, { route } from '@forge/api';
 import { kvs } from '@forge/kvs';
 import { annotate, countryName, diffVersions, tasksFor } from './diff.js';
-import { getWatch, loadCluster, seenKey, setBaseline } from '../panel/data.js';
+import { getWatch, loadCluster, recordHistory, seenKey, setBaseline } from '../panel/data.js';
 import { getSettings } from '../settings.js';
 import { expand } from '../panel/shape.js';
 import { writeClusterVersion } from '../graph.js';
@@ -157,6 +157,12 @@ export async function checkInvestigation(issueKey, { cluster } = {}) {
     graph = { ok: false, error: String(e.message || e) };
   }
 
+  const nowTargets = new Set(current.members.map((m) => m.t));
+  await recordHistory(issueKey, {
+    kind: 'change', version: current.version, release: current.release, at: new Date().toISOString(),
+    added: current.members.filter((m) => !before.has(m.t)), removed: seen.targets.filter((t) => !nowTargets.has(t)),
+    tasks: raised.map((r) => r.key),
+  });
   await kvs.set(seenKey(issueKey), { version: current.version, release: current.release, asOf: null, targets: current.members.map((m) => m.t), at: new Date().toISOString() });
   return { issueKey, version: current.version, added: d.added, raised, graph };
 }

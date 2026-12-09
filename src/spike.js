@@ -5,6 +5,7 @@
 // Each step reports its own result so one failure does not hide the others.
 
 import { writeBrief } from './brief/publish.js';
+import * as rovo from './rovo/actions.js';
 import api, { fetch, route } from '@forge/api';
 import { kvs } from '@forge/kvs';
 import { readClusterArchive } from './ncbi/archive.js';
@@ -123,6 +124,12 @@ export async function webSpike(request) {
     const res = await api.asApp().requestJira(route`/rest/api/3/issue/${issue}?fields=summary,duedate,assignee,labels,parent,issuetype,status`);
     const b = await res.json();
     return json(res.ok ? { key: b.key, type: b.fields.issuetype.name, summary: b.fields.summary, duedate: b.fields.duedate, assignee: b.fields.assignee && b.fields.assignee.displayName, labels: b.fields.labels, parent: b.fields.parent && b.fields.parent.key, status: b.fields.status.name } : { status: res.status, body: b });
+  }
+  if (action === 'rovo' && q.fn) {
+    const fns = { list: rovo.listInvestigations, changes: rovo.investigationChanges, isolate: rovo.findIsolate };
+    const f = fns[q.fn[0]];
+    const arg = { investigation: issue || undefined, since: q.since ? q.since[0] : undefined, isolate: q.isolate ? q.isolate[0] : undefined };
+    return json(f ? await f(arg).catch((e) => ({ error: String(e.message || e) })) : { error: 'fn is list, changes or isolate' });
   }
   if (action === 'brief' && issue) return json(await writeBrief(issue, { end: q.end ? q.end[0] : undefined }).catch((e) => ({ error: String(e.message || e) })));
   if (action === 'check' && issue) return json(await checkInvestigation(issue).catch((e) => ({ error: String(e.message || e) })));
