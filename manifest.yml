@@ -9,6 +9,13 @@ modules:
       render: native
       title: Cluster Watch
       icon: https://cdn.jsdelivr.net/npm/@tabler/icons@3.31.0/icons/outline/virus.svg
+  jira:adminPage:
+    - key: cluster-watch-settings
+      resource: settings
+      resolver:
+        function: settings-resolver
+      render: native
+      title: Cluster Watch
   webtrigger:
     - key: spike-webtrigger
       function: spike-web
@@ -37,6 +44,8 @@ modules:
   function:
     - key: panel-resolver
       handler: resolvers.handler
+    - key: settings-resolver
+      handler: resolvers.settingsHandler
     - key: spike-web
       handler: spike.webSpike
     - key: cluster-check
@@ -47,6 +56,8 @@ modules:
 resources:
   - key: panel
     path: src/frontend/panel.jsx
+  - key: settings
+    path: src/frontend/settings.jsx
 app:
   id: ari:cloud:ecosystem::app/46f13a2b-a586-4722-99d6-b9ce0cdcbccf
   runtime:
@@ -61,6 +72,7 @@ permissions:
   scopes:
     - read:jira-work
     - write:jira-work
+    - read:jira-user
     - storage:app
     - read:object:jira
     - write:object:jira

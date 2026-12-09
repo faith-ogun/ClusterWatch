@@ -6,11 +6,19 @@
 import { makeResolver } from '@forge/resolver';
 import { getPanel, saveWatch } from './panel/data.js';
 import { checkInvestigation } from './watch/check.js';
+import { getSettings, ROLES, saveSettings, tasksOf } from './settings.js';
+
+const SETTINGS_MODULE = 'cluster-watch-settings';
 
 const issueKeyOf = (req) => req.context.extension.issue.key;
 
 export const handler = makeResolver({
-  getPanel: async (req) => getPanel(issueKeyOf(req)),
+  getPanel: async (req) => {
+    const key = issueKeyOf(req);
+    const [panel, tasks, settings] = await Promise.all([getPanel(key), tasksOf(key).catch(() => []), getSettings()]);
+    return { ...panel, tasks, defaultN: settings.n };
+  },
+
   saveWatch: async (req) => saveWatch(issueKeyOf(req), req.payload || {}),
   checkNow: async (req) => {
     try {
@@ -18,5 +26,15 @@ export const handler = makeResolver({
     } catch (e) {
       return { ok: false, error: String(e.message || e) };
     }
+  },
+});
+
+// The settings page is a Jira admin page, so only Jira admins can open it; the module check stops
+// the settings being changed from anywhere else.
+export const settingsHandler = makeResolver({
+  getSettings: async () => ({ ...(await getSettings()), roleList: ROLES }),
+  saveSettings: async (req) => {
+    if (req.context.moduleKey !== SETTINGS_MODULE) return { ok: false, error: 'Settings can only be changed on the Cluster Watch settings page.' };
+    return saveSettings(req.payload || {});
   },
 });

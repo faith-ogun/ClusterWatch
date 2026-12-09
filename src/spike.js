@@ -118,6 +118,11 @@ export async function webSpike(request) {
     if (!watch) return json({ error: `no watch on ${issue}` });
     return json(await setBaseline(issue, await loadCluster(watch.pds), { asOf: q.asof[0] }));
   }
+  if (action === 'peek' && issue) {
+    const res = await api.asApp().requestJira(route`/rest/api/3/issue/${issue}?fields=summary,duedate,assignee,labels,parent,issuetype,status`);
+    const b = await res.json();
+    return json(res.ok ? { key: b.key, type: b.fields.issuetype.name, summary: b.fields.summary, duedate: b.fields.duedate, assignee: b.fields.assignee && b.fields.assignee.displayName, labels: b.fields.labels, parent: b.fields.parent && b.fields.parent.key, status: b.fields.status.name } : { status: res.status, body: b });
+  }
   if (action === 'check' && issue) return json(await checkInvestigation(issue).catch((e) => ({ error: String(e.message || e) })));
   const projectKey = q.project ? q.project[0] : null;
   const pds = q.pds ? q.pds[0] : undefined;

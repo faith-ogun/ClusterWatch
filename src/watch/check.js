@@ -7,6 +7,7 @@ import api, { route } from '@forge/api';
 import { kvs } from '@forge/kvs';
 import { annotate, countryName, diffVersions, tasksFor } from './diff.js';
 import { getWatch, loadCluster, seenKey, setBaseline } from '../panel/data.js';
+import { getSettings } from '../settings.js';
 import { expand } from '../panel/shape.js';
 import { writeClusterVersion } from '../graph.js';
 
@@ -14,7 +15,7 @@ const ROLE = { epi: 'epidemiologist', liaison: 'international liaison', food: 'f
 const DUE_WORKING_DAYS = { reopened: 1, 'new-country': 1, 'first-non-clinical': 1, growth: 3, metadata: 5 };
 const ROLLED_UP = new Set(['growth', 'metadata']);
 const openKey = (issueKey, kind) => `open:${issueKey}:${kind}`;
-const settingsKey = 'settings:roles';
+
 
 const text = (t, marks) => ({ type: 'text', text: t, ...(marks ? { marks } : {}) });
 const link = (t, href) => text(t, [{ type: 'link', attrs: { href } }]);
@@ -62,9 +63,16 @@ function isolatesFor(task, d, n) {
   return d.isolates;
 }
 
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const longDate = (iso) => {
+  if (!iso) return 'date not stated';
+  const [y, m, d] = iso.slice(0, 10).split('-').map(Number);
+  return d ? `${d} ${MONTHS[m - 1]} ${y}` : m ? `${MONTHS[m - 1]} ${y}` : String(y);
+};
+
 const isolateLine = (i) => [
   link(i.run || i.target, runUrl(i.run || i.target)),
-  text(`, ${i.country || 'country not stated'}, added to NCBI ${i.added || 'date not stated'}, ${i.snpsToIndex == null ? 'distance not available' : `${i.snpsToIndex} SNP${i.snpsToIndex === 1 ? '' : 's'} from the nearest index isolate`}${i.source ? `, ${i.source}` : ''}`),
+  text(`, ${i.country || 'country not stated'}, added to NCBI ${longDate(i.added)}, ${i.snpsToIndex == null ? 'distance not available' : `${i.snpsToIndex} SNP${i.snpsToIndex === 1 ? '' : 's'} from the nearest index isolate`}${i.source ? `, ${i.source}` : ''}`),
 ];
 
 async function raiseTask({ issue, task, d, watch, cluster, roles }) {
@@ -122,7 +130,7 @@ export async function checkInvestigation(issueKey, { cluster } = {}) {
 
   const issue = await jira(route`/rest/api/3/issue/${issueKey}?fields=status,project`);
   const closed = issue.fields.status.statusCategory.key === 'done';
-  const roles = (await kvs.get(settingsKey)) || {};
+  const roles = (await getSettings()).roles;
   const tasks = tasksFor(d, { investigationClosed: closed });
   const raised = [];
   for (const task of tasks) raised.push(await raiseTask({ issue, task, d, watch, cluster: current, roles }));

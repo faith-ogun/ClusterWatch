@@ -37,12 +37,12 @@ function Metric({ label, value, note }) {
   );
 }
 
-function WatchForm({ initial, onSaved, onCancel }) {
+function WatchForm({ initial, defaultN = 2, onSaved, onCancel }) {
   const { handleSubmit, register, getFieldId, formState } = useForm({
     defaultValues: {
       pds: initial ? initial.pds : '',
       indexRuns: initial ? initial.indexRuns.join(', ') : '',
-      n: initial ? String(initial.n) : '2',
+      n: initial ? String(initial.n) : String(defaultN),
     },
   });
   const [error, setError] = useState(null);
@@ -99,6 +99,40 @@ const KIND = {
   reopened: { label: 'reopen?', appearance: 'removed' },
 };
 const NO_EVENTS = [];
+const KIND_ROLE = { reopened: 'lead', growth: 'epi', 'new-country': 'liaison', 'first-non-clinical': 'food', metadata: 'lab' };
+const today = () => new Date().toISOString().slice(0, 10);
+
+function Tasks({ tasks }) {
+  if (!tasks || !tasks.length) return null;
+  const open = tasks.filter((t) => !t.done).length;
+  const rows = tasks.map((t) => {
+    const overdue = !t.done && t.due && t.due < today();
+    return {
+      key: t.key,
+      cells: [
+        { key: t.key, content: <Link href={`/browse/${t.key}`}>{t.key}</Link> },
+        { key: t.summary, content: t.summary },
+        { key: t.owner || 'zz', content: t.owner || <Text color="color.text.subtlest">{`Unassigned (${ROLE[KIND_ROLE[t.kind]] || 'no role'})`}</Text> },
+        { key: t.due || '9999', content: t.due ? <Lozenge appearance={overdue ? 'removed' : 'default'}>{longDate(t.due)}</Lozenge> : 'none' },
+        { key: t.status, content: <Lozenge appearance={t.done ? 'success' : 'inprogress'}>{t.status}</Lozenge> },
+      ],
+    };
+  });
+  return (
+    <Stack space="space.100">
+      <Heading size="small">{`Tasks Cluster Watch raised (${open} open)`}</Heading>
+      <DynamicTable
+        head={{ cells: [
+          { key: 'key', content: 'Key', isSortable: true }, { key: 'task', content: 'Task' }, { key: 'owner', content: 'Owner', isSortable: true },
+          { key: 'due', content: 'Due', isSortable: true }, { key: 'status', content: 'Status', isSortable: true },
+        ] }}
+        rows={rows}
+        rowsPerPage={8}
+      />
+    </Stack>
+  );
+}
+
 const ROLE = { epi: 'epidemiologist', liaison: 'international liaison', food: 'food safety lead', lab: 'lab liaison', lead: 'outbreak lead' };
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
@@ -265,7 +299,7 @@ function Panel() {
             description="Cluster Watch follows one NCBI Pathogen Detection SNP cluster for this work item and measures its growth against your own index isolates."
           />
         ) : null}
-        <WatchForm initial={data.watch} onSaved={() => { setEditing(false); load(); }} onCancel={data.watch ? () => setEditing(false) : null} />
+        <WatchForm initial={data.watch} defaultN={data.defaultN} onSaved={() => { setEditing(false); load(); }} onCancel={data.watch ? () => setEditing(false) : null} />
       </Stack>
     );
   }
@@ -361,6 +395,8 @@ function Panel() {
                 <Metric label="Countries" value={countryList.filter(([c]) => c !== 'not stated').length} note={countryList.map(([c, k]) => `${c} ${k}`).join(', ')} />
                 <Metric label="Latest isolate added" value={newest ? longDate(newest.added) : 'none'} note={newest ? `${newest.run || newest.target}, ${newest.country || 'country not stated'}` : null} />
               </Inline>
+
+              <Tasks tasks={data.tasks} />
 
               <StackBarChart
                 data={chart}
