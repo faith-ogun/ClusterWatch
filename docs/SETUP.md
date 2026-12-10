@@ -13,7 +13,8 @@ Cluster Watch writes every version of a watched NCBI cluster into the Teamwork G
 
 1. Open [Atlassian Administration](https://admin.atlassian.com). In the left menu, under **Apps**, choose **Sites**, then your site.
 2. Choose **Connected apps**, then **Cluster Watch**, then the **Connections** tab.
-3. Under **Teamwork Graph connectors**, press **Connect** beside "NCBI Pathogen Detection by Independent developer". There is nothing to fill in: the data is public.
+3. Under **Teamwork Graph connectors**, press **Connect** beside "NCBI Pathogen Detection by Independent developer".
+4. Type a connector name, for example `NCBI clusters`, and press **Install**. The notice that ingested data is visible to every user is expected: the connector only copies public NCBI cluster data.
 
 The app works without this step; the graph is the long-term memory on top.
 
