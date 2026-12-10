@@ -11,8 +11,9 @@ About two minutes on an Atlassian Cloud site with Jira. Confluence (for the week
 
 Cluster Watch writes every version of a watched NCBI cluster into the Teamwork Graph, so the history stays after NCBI deletes old versions at 30 days.
 
-1. Open **Atlassian Administration**, then **Connected apps**, then **Cluster Watch**, then **Connections**. TODO: confirm the menu names on a fresh site.
-2. Press **Connect** beside "NCBI Pathogen Detection". There is nothing to fill in: the data is public.
+1. Open [Atlassian Administration](https://admin.atlassian.com). In the left menu, under **Apps**, choose **Sites**, then your site.
+2. Choose **Connected apps**, then **Cluster Watch**, then the **Connections** tab.
+3. Under **Teamwork Graph connectors**, press **Connect** beside "NCBI Pathogen Detection by Independent developer". There is nothing to fill in: the data is public.
 
 The app works without this step; the graph is the long-term memory on top.
 
