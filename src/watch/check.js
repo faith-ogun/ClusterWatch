@@ -157,6 +157,7 @@ export async function checkInvestigation(issueKey, { cluster } = {}) {
   } catch (e) {
     graph = { ok: false, error: String(e.message || e) };
   }
+  console.log(JSON.stringify({ graph: graph.ok ? 'written' : 'not written', issueKey, version: current.version, error: graph.error }));
 
   const nowTargets = new Set(current.members.map((m) => m.t));
   await recordHistory(issueKey, {

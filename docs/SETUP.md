@@ -20,7 +20,7 @@ The app works without this step; the graph is the long-term memory on top.
 
 ## 3. Load the demo investigation
 
-1. In Jira, open **Settings** (the cog, top right), then **Apps**, then **Cluster Watch** in the left menu.
+1. In Jira, open **Settings** (the cog, top right), then **Apps**, then **Cluster Watch** in the left menu, under Apps. On a new site Jira may first show a "Create space" welcome page: skip it, the demo makes the space.
 2. Press **Load the demo investigation**. It takes about half a minute and shows each step as it finishes:
    - the Jira space "Outbreak investigations" (key OI), made if your site has none;
    - the investigation: the 2026 *Salmonella* Bovismorbificans ST377 outbreak linked to sprouted seeds, watching the real NCBI cluster PDS000253857, assigned to you;

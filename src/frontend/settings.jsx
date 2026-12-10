@@ -26,7 +26,11 @@ function stepDetail(step, r) {
   if (!r.ok) return step === 'brief' ? `${r.error} The weekly brief needs Confluence on this site; everything else works without it.` : r.error;
   if (step === 'space') return r.created ? `Made the space ${r.key}.` : `Using ${r.key}, already on this site.`;
   if (step === 'investigation') return `${r.key}${r.owners && r.owners !== 'kept' ? `, assigned to ${r.owners}, who owns every kind of task for now (change it below)` : ''}.`;
-  if (step === 'check') return r.skipped ? `Already loaded: ${r.tasks.length} tasks (${r.tasks.join(', ')}).` : `${r.added} isolates added to the cluster since 14 Feb 2026, raised as tasks ${r.tasks.join(', ')}.`;
+  if (step === 'check') {
+    if (r.skipped) return `Already loaded: ${r.tasks.length} tasks (${r.tasks.join(', ')}).`;
+    const graph = r.graph ? ' This version of the cluster is now kept in the Teamwork Graph.' : ' The Teamwork Graph connector is not connected yet, so this version is not kept there (setup step 2).';
+    return `${r.added} isolates added to the cluster since 14 Feb 2026, raised as tasks ${r.tasks.join(', ')}.${graph}`;
+  }
   if (step === 'brief') return `Written: ${r.title}.`;
   return null;
 }
