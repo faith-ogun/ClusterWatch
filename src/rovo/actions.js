@@ -67,6 +67,7 @@ const NO_ASKER = { error: 'Cluster Watch could not tell who is asking, so it sho
 const taskLine = (t, base) => ({
   key: t.key, url: `${base}/browse/${t.key}`, task: t.summary, owner: t.owner || 'no owner yet',
   due: t.due ? longDate(t.due) : 'none', overdue: !!(t.due && !t.done && t.due < today()), status: t.status,
+  priority: t.priority || undefined,
 });
 
 function countBy(list, f) {
@@ -173,11 +174,17 @@ export async function findIsolate(payload = {}, context = {}) {
   let tasks = [];
   if (found.length) {
     const jql = `labels = cluster-watch AND text ~ "\\"${q}\\""`;
-    const res = await api.asApp().requestJira(route`/rest/api/3/search/jql?jql=${jql}&fields=summary,status,parent&maxResults=20`);
+    const res = await api.asApp().requestJira(route`/rest/api/3/search/jql?jql=${jql}&fields=summary,status,parent,assignee,duedate,priority&maxResults=20`);
     if (res.ok) {
       const visible = new Set(found.map((f) => f.investigation));
       tasks = ((await res.json()).issues || []).filter((i) => i.fields.parent && visible.has(i.fields.parent.key))
-        .map((i) => ({ key: i.key, url: `${base}/browse/${i.key}`, task: i.fields.summary, status: i.fields.status.name, investigation: i.fields.parent.key }));
+        .map((i) => ({
+          key: i.key, url: `${base}/browse/${i.key}`, task: i.fields.summary, status: i.fields.status.name,
+          owner: i.fields.assignee ? i.fields.assignee.displayName : 'nobody yet',
+          due: i.fields.duedate ? longDate(i.fields.duedate) : 'no due date',
+          priority: i.fields.priority ? i.fields.priority.name : null,
+          investigation: i.fields.parent.key,
+        }));
     }
   }
   return { isolate: q, ncbi: /^[SED]RR/.test(q) ? runUrl(q) : undefined, investigations: found, tasksNamingIt: tasks, note: found.length ? undefined : `${q} is not in any cluster your investigations watch, and none of them has seen it before.` };
