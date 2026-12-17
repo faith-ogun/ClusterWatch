@@ -260,6 +260,25 @@ function CheckResult({ res }) {
   );
 }
 
+// The public record beside the cluster's own growth: when each notice came out, and how many
+// isolates were already in NCBI that day. This is the gap the investigation is trying to close.
+function Notices({ events, members }) {
+  if (!events || !events.length) return null;
+  const byDate = (d) => members.filter((m) => m.added && m.added <= d).length;
+  return (
+    <Stack space="space.050">
+      <Text size="small" weight="medium">Public notices</Text>
+      {[...events].sort((a, b) => a.date.localeCompare(b.date)).map((e) => (
+        <Inline key={e.date} space="space.100" alignBlock="baseline" shouldWrap>
+          <Lozenge appearance="moved">{longDate(e.date)}</Lozenge>
+          <Text size="small">{e.label}</Text>
+          <Text size="small" color="color.text.subtlest">{`${byDate(e.date)} isolates were in NCBI that day`}</Text>
+        </Inline>
+      ))}
+    </Stack>
+  );
+}
+
 function Panel() {
   const [data, setData] = useState(null);
   const [n, setN] = useState(null);
@@ -321,7 +340,30 @@ function Panel() {
       }
     }
     const newest = members.reduce((best, m) => (!best || (m.added || '') > (best.added || '') ? m : best), null);
-    return { members, within, countries, chart, newest };
+
+    // The tree's answer to the question an investigator actually asks: how close does the cluster
+    // sit to our own index isolates, and who is in each ring? One bar per SNP distance, stacked
+    // by country, with everything past the threshold gathered into a final bar.
+    const far = [];
+    const byDistance = {};
+    for (const m of members) {
+      if (m.isIndex || m.snps == null) continue;
+      if (m.snps > n) { far.push(m); continue; }
+      const key = `${m.snps}|${m.country || 'not stated'}`;
+      byDistance[key] = (byDistance[key] || 0) + 1;
+    }
+    const rings = [];
+    for (const k of Object.keys(byDistance).sort((a, b) => Number(a.split('|')[0]) - Number(b.split('|')[0]))) {
+      const [d, c] = k.split('|');
+      rings.push({ distance: `${d} SNP${d === '1' ? '' : 's'}`, country: c, isolates: byDistance[k] });
+    }
+    if (far.length) {
+      const farBy = {};
+      for (const m of far) farBy[m.country || 'not stated'] = (farBy[m.country || 'not stated'] || 0) + 1;
+      for (const [c, k] of Object.entries(farBy)) rings.push({ distance: `over ${n}`, country: c, isolates: k });
+    }
+    const unplaced = members.filter((m) => !m.isIndex && m.snps == null).length;
+    return { members, within, countries, chart, newest, rings, unplaced };
   }, [data, n]);
 
   if (loadError) {
@@ -348,7 +390,7 @@ function Panel() {
   }
 
   const { cluster, watch } = data;
-  const { members, within, countries, chart, newest } = view;
+  const { members, within, countries, chart, newest, rings, unplaced } = view;
   const countryList = Object.entries(countries).sort((a, b) => b[1] - a[1]);
   const indexMembers = members.filter((m) => m.isIndex);
   const years = [...new Set(members.map((m) => (m.added || '').slice(0, 4)).filter(Boolean))].sort();
@@ -446,15 +488,35 @@ function Panel() {
 
               <Tasks tasks={data.tasks} settingsPath={data.settingsPath} />
 
-              <StackBarChart
-                data={chart}
-                xAccessor="month"
-                yAccessor="isolates"
-                colorAccessor="country"
-                title="Isolates added to NCBI each month"
-                subtitle="By the country each isolate was reported from"
-                height={300}
-              />
+              <Stack space="space.100">
+                <StackBarChart
+                  data={chart}
+                  xAccessor="month"
+                  yAccessor="isolates"
+                  colorAccessor="country"
+                  title="Isolates added to NCBI each month"
+                  subtitle="By the country each isolate was reported from"
+                  height={300}
+                />
+                <Notices events={watch.events} members={members} />
+              </Stack>
+
+              {rings.length ? (
+                <Stack space="space.100">
+                  <StackBarChart
+                    data={rings}
+                    xAccessor="distance"
+                    yAccessor="isolates"
+                    colorAccessor="country"
+                    title="How close the cluster sits to your index isolates"
+                    subtitle={`SNP distance through the cluster's tree, by country. Everything past ${plural(n, 'SNP')} is gathered in the last bar.`}
+                    height={260}
+                  />
+                  <Text size="small" color="color.text.subtlest">
+                    {`Distances come from the SNP tree NCBI publishes with the cluster${unplaced ? `; ${plural(unplaced, 'isolate')} is not in the tree yet` : ''}.`}
+                  </Text>
+                </Stack>
+              ) : null}
 
               <Stack space="space.100">
                 <Heading size="small">Isolates</Heading>
