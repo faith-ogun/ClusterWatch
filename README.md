@@ -39,7 +39,7 @@
 </p>
 
 <p align="center">
-  <img src="assets/readme/hero.gif" width="86%" alt="The Cluster Watch panel on an outbreak investigation: the watched cluster and its index isolates, 52 isolates with 49 within two SNPs, the tasks it raised with owners and due dates, then the Replay tab jumping to 15 February 2026, the day an Irish isolate joined a British cluster, sixty days before the first public notice">
+  <img src="assets/readme/hero.gif" width="92%" alt="The Cluster Watch panel on an outbreak investigation: the watched NCBI cluster and its index isolates, 52 isolates with 49 within two SNPs of an index isolate across four countries, six tasks with owners, priorities and due dates, then the Replay tab opening on the sixty days between the NCBI match and the first public notice, and the day itself, 15 February 2026, when an Irish isolate joined at zero SNPs and raised three tasks">
 </p>
 
 ---
