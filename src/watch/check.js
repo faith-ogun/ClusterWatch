@@ -50,23 +50,30 @@ async function jira(path, init) {
 async function priorityIds(projectId, typeId) {
   const key = `priorities:${projectId}:${typeId}`;
   const cached = await kvs.get(key);
-  if (cached) return cached;
+  // An empty map means an earlier lookup failed; it is never treated as the answer.
+  if (cached && Object.keys(cached).length) return cached;
   let map = {};
+  const add = (list) => { for (const v of list || []) if (v && v.name && v.id) map[String(v.name).toLowerCase()] = v.id; };
   try {
     const meta = await jira(route`/rest/api/3/issue/createmeta/${projectId}/issuetypes/${typeId}`);
-    const field = (meta.fields || []).find((f) => f.fieldId === 'priority');
-    for (const v of (field && field.allowedValues) || []) if (v.name && v.id) map[String(v.name).toLowerCase()] = v.id;
+    add(((meta.fields || []).find((f) => f.fieldId === 'priority') || {}).allowedValues);
   } catch (e) {
-    map = {};
+    console.log(JSON.stringify({ priorities: 'createmeta failed', projectId, error: String(e.message || e).slice(0, 200) }));
   }
-  await kvs.set(key, map);
+  // Some spaces do not return the field on the create screen; the site's own priority list is
+  // the fallback. An empty map is never cached, so a passing call later still takes effect.
+  if (!Object.keys(map).length) {
+    try { add(await jira(route`/rest/api/3/priority`)); } catch (e) { /* the space has no priorities */ }
+  }
+  if (Object.keys(map).length) await kvs.set(key, map);
   return map;
 }
 
 async function subtaskTypeId(projectId) {
   const key = `subtaskType:${projectId}`;
   const cached = await kvs.get(key);
-  if (cached) return cached;
+  // An empty map means an earlier lookup failed; it is never treated as the answer.
+  if (cached && Object.keys(cached).length) return cached;
   const meta = await jira(route`/rest/api/3/issue/createmeta/${projectId}/issuetypes`);
   const type = (meta.issueTypes || []).find((t) => t.subtask);
   if (!type) throw new Error('This space has no subtask work type');
@@ -169,6 +176,26 @@ async function raiseRetired(issueKey, watch, why) {
   });
   await kvs.set(openKey(issueKey, 'retired'), created.key);
   return { key: created.key, kind: 'retired', created: true };
+}
+
+// Gives the tasks already on an investigation the priority their kind now calls for. Used once,
+// for tasks raised before the rule existed; new tasks carry it from the start.
+export async function backfillPriorities(issueKey) {
+  const issue = await jira(route`/rest/api/3/issue/${issueKey}?fields=project`);
+  const typeId = await subtaskTypeId(issue.fields.project.id);
+  const priorities = await priorityIds(issue.fields.project.id, typeId);
+  const jql = `parent = "${issueKey}" AND labels = cluster-watch`;
+  const found = await jira(route`/rest/api/3/search/jql?jql=${jql}&fields=labels,priority&maxResults=100`);
+  const done = [];
+  for (const i of found.issues || []) {
+    const kind = ((i.fields.labels || []).find((l) => l.startsWith('cw-')) || '').slice(3);
+    const want = PRIORITY[kind];
+    const id = priorities[String(want || '').toLowerCase()];
+    if (!id || (i.fields.priority && i.fields.priority.id === id)) continue;
+    await jira(route`/rest/api/3/issue/${i.key}`, { method: 'PUT', body: JSON.stringify({ fields: { priority: { id } } }) });
+    done.push({ key: i.key, kind, priority: want });
+  }
+  return { issueKey, updated: done, allowed: Object.keys(priorities), seen: (found.issues || []).length };
 }
 
 // Checks one investigation. cluster may be passed in when several investigations watch it.

@@ -16,7 +16,7 @@ import { readClusterArchive } from './ncbi/archive.js';
 import { indexStatus, readBack, writeClusterVersion, writeIsolates } from './graph.js';
 import { seedInvestigation } from './setup.js';
 import { allWatches, getWatch, loadCluster, setBaseline } from './panel/data.js';
-import { checkInvestigation } from './watch/check.js';
+import { backfillPriorities, checkInvestigation } from './watch/check.js';
 import { fetchArchive, latestRelease, readDescriptor, readNewIsolates } from './ncbi/ftp.js';
 
 const GROUP = 'Salmonella';
@@ -195,6 +195,11 @@ export async function webSpike(request) {
     const version = await writeClusterVersion({ cluster: { pds: cluster.version, members }, release: cluster.release, organism: cluster.group || 'Salmonella', issueKeys: watchers });
     const isolates = await writeIsolates({ members, clusterVersion: cluster.version, organism: cluster.group || 'Salmonella', issueKeys: watchers });
     return json({ issueKey, version: cluster.version, watchers, cluster: version.objectId, isolates });
+  }
+  // Backfills priorities on tasks raised before the priority rule existed, by their cw- label.
+  if (action === 'repriority' && q.issue) {
+    const out = await backfillPriorities(q.issue[0]);
+    return json(out);
   }
   if (action === 'exists' && q.issue) {
     const r = await api.asApp().requestJira(route`/rest/api/3/issue/${q.issue[0]}?fields=summary,status`);
