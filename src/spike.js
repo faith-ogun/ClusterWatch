@@ -196,6 +196,16 @@ export async function webSpike(request) {
     const isolates = await writeIsolates({ members, clusterVersion: cluster.version, organism: cluster.group || 'Salmonella', issueKeys: watchers });
     return json({ issueKey, version: cluster.version, watchers, cluster: version.objectId, isolates });
   }
+  if (action === 'exists' && q.issue) {
+    const r = await api.asApp().requestJira(route`/rest/api/3/issue/${q.issue[0]}?fields=summary,status`);
+    const b = await r.json().catch(() => ({}));
+    return json({ issue: q.issue[0], status: r.status, summary: b.fields && b.fields.summary });
+  }
+  if (action === 'page' && q.id) {
+    const r = await api.asApp().requestConfluence(route`/wiki/api/v2/pages/${q.id[0]}`);
+    const b = await r.json().catch(() => ({}));
+    return json({ page: q.id[0], status: r.status, title: b.title, pageStatus: b.status });
+  }
   if (action === 'graphget' && q.id) return json(await readBack(q.id[0]).catch((e) => ({ error: String(e.message || e) })));
   if (action === 'graph' && q.id) return json(await indexStatus(q.id[0]).catch((e) => ({ error: String(e.message || e) })));
   if (action === 'tasks' && q.issue) return json(await tasksOf(q.issue[0]).catch((e) => ({ error: String(e.message || e) })));
