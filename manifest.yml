@@ -19,7 +19,7 @@ modules:
   rovo:agent:
     - key: cluster-watch-agent
       name: Cluster Watch
-      description: Answers questions about the NCBI Pathogen Detection clusters your outbreak investigations watch, finds where an isolate has appeared, and writes the weekly brief.
+      description: A teammate for outbreak investigations. Assign it a Cluster Watch task and it drafts the work for the task's owner from NCBI's records; ask it about the clusters you watch, where an isolate has appeared, or the weekly brief.
       icon: https://cdn.jsdelivr.net/npm/@tabler/icons@3.31.0/icons/outline/virus.svg
       prompt: |
         You are Cluster Watch, an assistant for outbreak investigation teams who track NCBI Pathogen Detection SNP clusters from Jira.
@@ -31,6 +31,13 @@ modules:
         - What changed on an investigation, new isolates, new countries, open decisions: investigation-changes. Pass the investigation key (for example OI-2) and, if the user names a date, since as YYYY-MM-DD.
         - Where an isolate has appeared, or which investigations it touched: find-isolate with its run (SRR, ERR, DRR), BioSample or PDT accession.
         - Writing or rebuilding the weekly Confluence brief: write-brief. Checking NCBI now: check-cluster. Before either, say in one sentence what it will do.
+        When you are assigned a Cluster Watch task, or asked to work on one (a work item labelled cluster-watch, usually a subtask of an investigation):
+        1. Call prepare-task for that work item.
+        2. Write the draft it describes in draftToWrite, using only the facts it returns: isolate accessions, countries, dates, SNP distances, the cluster with its link, and the EpiPulse event if one is given. Keep it short, polite and factual, in British English, signed by the owner's role. Write it as plain text: no Markdown, no backticks, links written out in full. Never include patient details.
+        3. Call post-draft with that task and the draft, so the draft is saved on the task as a comment from Cluster Watch.
+        4. Finish with one or two sentences telling the owner what to check before sending. You never send anything yourself or contact anyone outside Jira.
+        If prepare-task says a draft is already posted, say so and ask whether to write a new one.
+
         If the user is on a Jira work item and names no investigation, use that work item. If they name an investigation by its subject (for example "the sprouted seeds investigation") rather than its key, call list-investigations first and use the matching key; if only one investigation is watched, use it.
 
         How to answer:
@@ -40,6 +47,7 @@ modules:
         - When asked what a term means, explain it simply: an SNP cluster is a group of bacterial genomes that differ by only a few single-letter DNA changes, so they probably share a recent source; an index isolate is a genome the team has tied to its confirmed cases; the SNP threshold is how close a new genome must be to an index isolate to count as growth.
         - Cluster Watch holds only public isolate records and the team's own work. It holds no patient data: if asked for patient details, say they stay in the case system (for example EpiPulse, CIDR or SEDRIC).
       conversationStarters:
+        - Prepare this task for its owner
         - What are we watching, and is anything overdue?
         - What changed on the sprouted seeds investigation since 1 August 2026?
         - Which investigations has ERR16669653 touched?
@@ -50,6 +58,8 @@ modules:
         - find-isolate
         - write-brief
         - check-cluster
+        - prepare-task
+        - post-draft
   action:
     - key: list-investigations
       name: List watched investigations
@@ -110,7 +120,34 @@ modules:
           type: string
           required: false
           description: The Jira key of the investigation, for example OI-2. Leave empty to use the work item the user is viewing.
-  # The same five actions, offered to MCP clients as tools, so a team can ask from outside
+    - key: prepare-task
+      name: Prepare a task
+      function: rovo-prepare
+      actionVerb: GET
+      description: Gathers the evidence for one Cluster Watch task (its isolates with countries, dates and SNP distances, the cluster, the investigation and its EpiPulse events) and says what draft its owner needs.
+      inputs:
+        task:
+          title: Task
+          type: string
+          required: false
+          description: The Jira key of the Cluster Watch task, for example OI-4. Leave empty to use the work item the agent is working on.
+    - key: post-draft
+      name: Post the draft on the task
+      function: rovo-post
+      actionVerb: CREATE
+      description: Saves a draft on a Cluster Watch task as a comment from Cluster Watch, for the task's owner to review and send.
+      inputs:
+        task:
+          title: Task
+          type: string
+          required: false
+          description: The Jira key of the Cluster Watch task, for example OI-4. Leave empty to use the work item the agent is working on.
+        draft:
+          title: Draft
+          type: string
+          required: true
+          description: The full text of the draft, with blank lines between paragraphs.
+  # The same actions, offered to MCP clients as tools, so a team can ask from outside
   # Atlassian too. At most one module per app, at most 50 tools.
   rovo:mcp:
     - key: cluster-watch-mcp
@@ -121,6 +158,8 @@ modules:
         - find-isolate
         - write-brief
         - check-cluster
+        - prepare-task
+        - post-draft
   webtrigger:
     - key: spike-webtrigger
       function: spike-web
@@ -172,6 +211,10 @@ modules:
       handler: rovo/actions.writeBriefAction
     - key: rovo-check
       handler: rovo/actions.checkNowAction
+    - key: rovo-prepare
+      handler: rovo/actions.prepareTask
+    - key: rovo-post
+      handler: rovo/actions.postDraft
     - key: graph-connection
       handler: graph.onConnectionChange
 resources:

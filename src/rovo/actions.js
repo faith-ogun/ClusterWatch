@@ -223,3 +223,124 @@ export async function checkNowAction(payload = {}, context = {}) {
     return { error: String(e.message || e) };
   }
 }
+
+// ------------------------------------------------------------------ assigned work (Agents in Jira)
+// When someone assigns a Cluster Watch task to the agent, it prepares the work for the task's
+// owner: prepareTask gathers the evidence, the agent drafts, postDraft saves the draft on the task
+// as a comment from Cluster Watch. A person reviews and sends it; nothing leaves Jira.
+
+const KIND_ROLE = {
+  'new-country': 'international liaison', 'first-non-clinical': 'food safety lead', growth: 'epidemiologist',
+  metadata: 'lab liaison', reopened: 'outbreak lead', retired: 'outbreak lead',
+};
+const KIND_DRAFT = {
+  'new-country': "A short message from the international liaison to that country's IHR National Focal Point: which isolates joined the cluster, when NCBI added them, how close they are to the index isolates, the cluster accession and link, the EpiPulse event if one is given, and a request to compare with their own cases. Address it to the National Focal Point of the country named in the task.",
+  'first-non-clinical': 'A short note for the food safety lead: the first food or environmental isolate in the cluster, its source type, country, collection date and distance to the index isolates, and what to ask the competent food authority.',
+  growth: 'A short summary for the epidemiologist: the new isolates within the threshold, by country and collection date, to review for the line list, with the closest first.',
+  metadata: 'A short request from the lab liaison to the submitting laboratory or centre named in the isolates, asking for the missing collection dates, listing each run accession.',
+  reopened: 'A short decision note for the outbreak lead: what the closed investigation\'s cluster gained, how close the new isolates are, and the question of whether to reopen.',
+  retired: 'A short note for the outbreak lead: NCBI retired or merged the watched cluster, and the watch needs a new cluster accession.',
+};
+
+function taskFrom(payload) {
+  const named = String(payload.task || '').trim().toUpperCase();
+  if (KEY_RE.test(named)) return named;
+  return investigationFrom({ context: payload.context });
+}
+
+function adfText(node) {
+  if (!node) return '';
+  if (node.type === 'text') return node.text || '';
+  return (node.content || []).map(adfText).join(node.type === 'paragraph' || node.type === 'listItem' ? '\n' : '');
+}
+
+// The evidence for one Cluster Watch task, for the agent to draft from.
+export async function prepareTask(payload = {}, context = {}) {
+  const asker = askerOf(payload, context);
+  if (!asker) return NO_ASKER;
+  const key = taskFrom(payload);
+  if (!key) return { error: 'Say which task, for example OI-4.' };
+  if (!(await visibleSummary(key, asker))) return { error: `${key} does not exist or you cannot see it.` };
+  const res = await api.asApp().requestJira(route`/rest/api/3/issue/${key}?fields=summary,description,labels,parent,assignee,duedate,priority,status`);
+  if (!res.ok) return { error: `Jira did not return ${key}.` };
+  const f = (await res.json()).fields;
+  const labels = f.labels || [];
+  if (!labels.includes('cluster-watch') || !f.parent) return { error: `${key} is not a task Cluster Watch raised, so there is nothing to prepare.` };
+  const kind = (labels.find((l) => l.startsWith('cw-') && l !== 'cw-draft-ready') || '').slice(3);
+  const base = await siteUrl();
+  const inv = f.parent.key;
+  const watch = await getWatch(inv);
+  const cached = watch ? await kvs.get(`cluster:${watch.pds.split('.')[0]}`) : null;
+  const runs = [...new Set(adfText(f.description).match(/\b[SED]RR\d{5,}\b/g) || [])];
+  let cluster = null;
+  let isolates = [];
+  if (cached) {
+    const shaped = shapePanel(watch, cached);
+    const byRun = new Map(shaped.members.map((m) => [m.run, m]));
+    isolates = runs.map((r) => byRun.get(r)).filter(Boolean).map((m) => ({
+      run: m.run, url: runUrl(m.run), country: m.country || 'not stated', type: m.type || 'not stated',
+      source: m.source || 'not stated', collected: m.collected || 'missing', addedToNcbi: m.added ? longDate(m.added) : null,
+      snpsToNearestIndex: m.snps, nearestIndex: m.nearest, submittingCentre: m.centre || 'not stated',
+    }));
+    cluster = {
+      version: shaped.version, url: clusterUrl(shaped.version), serotype: shaped.serotype,
+      isolates: shaped.members.length, countries: countBy(shaped.members, (m) => m.country),
+      threshold: watch.n, withinThreshold: shaped.members.filter((m) => m.snps != null && m.snps <= watch.n).length,
+      indexIsolates: watch.indexRuns,
+    };
+  }
+  return {
+    task: {
+      key, url: `${base}/browse/${key}`, summary: f.summary, kind, ownerRole: KIND_ROLE[kind] || 'owner',
+      owner: f.assignee ? f.assignee.displayName : 'no owner yet', due: f.duedate ? longDate(f.duedate) : 'none',
+      priority: f.priority ? f.priority.name : null, status: f.status.name, draftAlreadyPosted: labels.includes('cw-draft-ready'),
+    },
+    investigation: { key: inv, url: `${base}/browse/${inv}`, summary: f.parent.fields.summary, events: (watch && watch.events) || [] },
+    cluster,
+    isolates,
+    draftToWrite: KIND_DRAFT[kind] || 'A short note for the task owner, from the facts above.',
+    rules: 'Use only these facts. Public isolate records only: no patient details. The owner reviews and sends; Cluster Watch never contacts anyone outside Jira.',
+  };
+}
+
+const adfPara = (s) => {
+  const lines = String(s).split('\n');
+  const content = [];
+  lines.forEach((l, i) => { if (i) content.push({ type: 'hardBreak' }); if (l) content.push({ type: 'text', text: l }); });
+  return { type: 'paragraph', content };
+};
+
+// Saves the agent's draft on the task as a comment from Cluster Watch, for its owner to review.
+export async function postDraft(payload = {}, context = {}) {
+  const asker = askerOf(payload, context);
+  if (!asker) return NO_ASKER;
+  const key = taskFrom(payload);
+  if (!key) return { error: 'Say which task, for example OI-4.' };
+  if (!(await visibleSummary(key, asker))) return { error: `${key} does not exist or you cannot see it.` };
+  // Plain text only: models sometimes wrap links in Markdown backticks or bold, which Jira would show literally.
+  const draft = String(payload.draft || '').replace(/`/g, '').replace(/\*\*/g, '').trim().slice(0, 8000);
+  if (!draft) return { error: 'There is no draft to post.' };
+  const res = await api.asApp().requestJira(route`/rest/api/3/issue/${key}?fields=labels`);
+  if (!res.ok) return { error: `Jira did not return ${key}.` };
+  const labels = (await res.json()).fields.labels || [];
+  if (!labels.includes('cluster-watch')) return { error: `${key} is not a task Cluster Watch raised.` };
+  const body = {
+    type: 'doc', version: 1,
+    content: [
+      { type: 'paragraph', content: [{ type: 'text', text: 'Draft for the owner to review and send', marks: [{ type: 'strong' }] }, { type: 'text', text: ' (prepared by the Cluster Watch agent from NCBI\'s records):' }] },
+      ...draft.split(/\n{2,}/).map(adfPara),
+    ],
+  };
+  const posted = await api.asApp().requestJira(route`/rest/api/3/issue/${key}/comment`, {
+    method: 'POST', headers: { Accept: 'application/json', 'Content-Type': 'application/json' }, body: JSON.stringify({ body }),
+  });
+  if (!posted.ok) return { error: `Jira refused the comment (${posted.status}).` };
+  if (!labels.includes('cw-draft-ready')) {
+    await api.asApp().requestJira(route`/rest/api/3/issue/${key}`, {
+      method: 'PUT', headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ update: { labels: [{ add: 'cw-draft-ready' }] } }),
+    });
+  }
+  const base = await siteUrl();
+  return { posted: true, task: key, url: `${base}/browse/${key}`, next: 'The owner reviews the draft on the task and sends it.' };
+}
