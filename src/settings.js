@@ -58,12 +58,13 @@ async function assignOpenTasks(roles) {
 // The investigation's Cluster Watch tasks, for the panel: Jira's subtask view hides due dates.
 export async function tasksOf(issueKey) {
   const jql = `parent = "${issueKey}" AND labels = cluster-watch ORDER BY created ASC`;
-  const res = await api.asApp().requestJira(route`/rest/api/3/search/jql?jql=${jql}&fields=summary,status,duedate,assignee,labels&maxResults=100`);
+  const res = await api.asApp().requestJira(route`/rest/api/3/search/jql?jql=${jql}&fields=summary,status,duedate,assignee,labels,priority&maxResults=100`);
   if (!res.ok) return [];
   const { issues = [] } = await res.json();
   return issues.map((i) => ({
     key: i.key, summary: i.fields.summary, status: i.fields.status.name, done: i.fields.status.statusCategory.key === 'done',
     due: i.fields.duedate, owner: i.fields.assignee ? i.fields.assignee.displayName : null,
+    priority: i.fields.priority ? i.fields.priority.name : null,
     kind: ((i.fields.labels || []).find((l) => l.startsWith('cw-')) || '').slice(3) || null,
   }));
 }

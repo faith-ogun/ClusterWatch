@@ -114,6 +114,7 @@ function Tasks({ tasks, settingsPath }) {
         { key: t.key, content: <Link href={`/browse/${t.key}`}>{t.key}</Link> },
         { key: t.summary, content: t.summary },
         { key: t.owner || 'zz', content: t.owner || <Text color="color.text.subtlest">{`Unassigned (${ROLE[KIND_ROLE[t.kind]] || 'no role'})`}</Text> },
+        { key: t.priority || 'zz', content: t.priority || '' },
         { key: t.due || '9999', content: t.due ? <Lozenge appearance={overdue ? 'removed' : 'default'}>{longDate(t.due)}</Lozenge> : 'none' },
         { key: t.status, content: <Lozenge appearance={t.done ? 'success' : 'inprogress'}>{t.status}</Lozenge> },
       ],
@@ -134,6 +135,7 @@ function Tasks({ tasks, settingsPath }) {
       <DynamicTable
         head={{ cells: [
           { key: 'key', content: 'Key', isSortable: true }, { key: 'task', content: 'Task' }, { key: 'owner', content: 'Owner', isSortable: true },
+          { key: 'priority', content: 'Priority', isSortable: true },
           { key: 'due', content: 'Due', isSortable: true }, { key: 'status', content: 'Status', isSortable: true },
         ] }}
         rows={rows}

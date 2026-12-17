@@ -14,6 +14,9 @@ import { writeClusterVersion, writeIsolates } from '../graph.js';
 const ROLE = { epi: 'epidemiologist', liaison: 'international liaison', food: 'food safety lead', lab: 'lab liaison', lead: 'outbreak lead' };
 const DUE_WORKING_DAYS = { reopened: 1, 'new-country': 1, 'first-non-clinical': 1, growth: 3, metadata: 5 };
 const ROLLED_UP = new Set(['growth', 'metadata']);
+// A task's priority follows how soon it is due, so a board of Cluster Watch tasks sorts itself.
+// The names are matched against what the space actually allows; an unmatched name is left off.
+const PRIORITY = { reopened: 'High', 'new-country': 'High', 'first-non-clinical': 'High', growth: 'Medium', metadata: 'Low' };
 const openKey = (issueKey, kind) => `open:${issueKey}:${kind}`;
 
 
@@ -41,6 +44,23 @@ async function jira(path, init) {
   const body = res.status === 204 ? null : await res.json().catch(() => null);
   if (!res.ok) throw new Error(`Jira HTTP ${res.status}: ${JSON.stringify(body).slice(0, 300)}`);
   return body;
+}
+
+// The priorities this space allows for subtasks, from Jira's own create screen, cached per space.
+async function priorityIds(projectId, typeId) {
+  const key = `priorities:${projectId}:${typeId}`;
+  const cached = await kvs.get(key);
+  if (cached) return cached;
+  let map = {};
+  try {
+    const meta = await jira(route`/rest/api/3/issue/createmeta/${projectId}/issuetypes/${typeId}`);
+    const field = (meta.fields || []).find((f) => f.fieldId === 'priority');
+    for (const v of (field && field.allowedValues) || []) if (v.name && v.id) map[String(v.name).toLowerCase()] = v.id;
+  } catch (e) {
+    map = {};
+  }
+  await kvs.set(key, map);
+  return map;
 }
 
 async function subtaskTypeId(projectId) {
@@ -96,10 +116,14 @@ async function raiseTask({ issue, task, d, watch, cluster, roles }) {
       }
     }
   }
+  const typeId = await subtaskTypeId(issue.fields.project.id);
+  const priorities = await priorityIds(issue.fields.project.id, typeId);
+  const priorityId = priorities[String(PRIORITY[task.kind] || '').toLowerCase()];
   const fields = {
     project: { id: issue.fields.project.id },
     parent: { key: issue.key },
-    issuetype: { id: await subtaskTypeId(issue.fields.project.id) },
+    issuetype: { id: typeId },
+    ...(priorityId ? { priority: { id: priorityId } } : {}),
     summary: task.summary.slice(0, 250),
     description: desc,
     duedate: addWorkingDays(new Date(), DUE_WORKING_DAYS[task.kind] || 3),
