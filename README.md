@@ -39,7 +39,7 @@
 </p>
 
 <p align="center">
-  <img src="assets/readme/hero.gif" width="92%" alt="The Cluster Watch panel on an outbreak investigation: the watched NCBI cluster and its index isolates, 52 isolates with 49 within two SNPs of an index isolate across four countries, six tasks with owners, priorities and due dates, then the Replay tab opening on the sixty days between the NCBI match and the first public notice, and the day itself, 15 February 2026, when an Irish isolate joined at zero SNPs and raised three tasks">
+  <img src="assets/readme/hero.gif" width="92%" alt="A screen recording of Cluster Watch in Jira. The camera opens on the whole outbreak investigation, scrolls and zooms into the watched NCBI cluster kept in the Teamwork Graph, then the figures (52 isolates, 49 within two SNPs of an index isolate, four countries), then the six tasks with owners, priorities and due dates. The cursor clicks Replay, the camera settles on the sixty days between the NCBI match and the first public notice, and a second click opens 15 February 2026, when an Irish isolate joined at zero SNPs and raised three tasks.">
 </p>
 
 ---
