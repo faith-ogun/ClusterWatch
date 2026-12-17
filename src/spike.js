@@ -8,6 +8,8 @@ import { writeBrief } from './brief/publish.js';
 import * as rovo from './rovo/actions.js';
 import { demoBrief, demoCheck, demoClosed, demoInvestigation, demoLive, demoSpace, removeDemo } from './demo.js';
 import { getSettings, tasksOf } from './settings.js';
+import { DEMOS, pickIndexRuns } from './setup.js';
+import { shapePanel } from './panel/shape.js';
 import api, { fetch, route } from '@forge/api';
 import { kvs } from '@forge/kvs';
 import { readClusterArchive } from './ncbi/archive.js';
@@ -154,6 +156,32 @@ export async function webSpike(request) {
     const values = {};
     for (const k of keys.filter((x) => x.includes('cluster-watch-panel'))) values[k] = await (await api.asApp().requestJira(route`/rest/api/2/issue/${issue}/properties/${encodeURIComponent(k)}`)).json();
     return json({ status: res.status, keys, values });
+  }
+  // Measured in Forge, on the site: how long each watched cluster takes to read from NCBI and
+  // turn into the panel's numbers. Written up in the vault's results notes.
+  if (action === 'measure') {
+    const out = [];
+    for (const demo of DEMOS) {
+      if (q.fresh) await kvs.delete(`cluster:${demo.pds}`);
+      const t0 = Date.now();
+      try {
+        const c = await loadCluster(demo.pds);
+        const t1 = Date.now();
+        const shaped = shapePanel({ pds: demo.pds, indexRuns: pickIndexRuns(demo, c), n: demo.n }, c);
+        const countries = {};
+        for (const m of shaped.members) countries[m.country || 'not stated'] = (countries[m.country || 'not stated'] || 0) + 1;
+        const within = (n) => shaped.members.filter((m) => m.snps != null && m.snps <= n).length;
+        out.push({
+          case: demo.id, version: shaped.version, release: shaped.release, fromCache: c.fromCache,
+          readMs: t1 - t0, shapeMs: Date.now() - t1, members: shaped.members.length,
+          countries, within: { 0: within(0), 1: within(1), 2: within(2), 5: within(5) },
+          latest: shaped.members.reduce((b, m) => (!b || (m.added || '') > (b.added || '') ? m : b), null),
+        });
+      } catch (e) {
+        out.push({ case: demo.id, error: String(e.message || e) });
+      }
+    }
+    return json({ at: new Date().toISOString(), out });
   }
   if (action === 'graphget' && q.id) return json(await readBack(q.id[0]).catch((e) => ({ error: String(e.message || e) })));
   if (action === 'graph' && q.id) return json(await indexStatus(q.id[0]).catch((e) => ({ error: String(e.message || e) })));
