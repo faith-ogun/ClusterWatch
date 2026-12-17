@@ -1,5 +1,189 @@
-# Cluster Watch
+<!-- README open items (clear each line when done, delete the block when empty):
+- Hero GIF: record the Cluster Watch panel on OI-2 (watch, Replay, Check now) and build assets/readme/hero.gif
+- Video link: after filming, before the Devpost submission on 21 Dec
+- Still stand-in: screenshot of the OI-2 panel until the GIF exists
+-->
 
-A watch list with a memory for NCBI Pathogen Detection SNP clusters, built on Atlassian Forge for Codegeist 2026.
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/readme/cluster-watch-logo-reversed.png">
+    <img src="assets/readme/cluster-watch-logo.png" width="420" alt="Cluster Watch, outbreak cluster surveillance in Jira">
+  </picture>
+</p>
 
-<!-- Open items: logo, hero GIF, install link, video link, the body sections once the build exists. -->
+<p align="center"><i>a watch list with a memory</i></p>
+
+<p align="center">
+  Public health teams already get told when a pathogen cluster grows. Cluster Watch turns<br>
+  that alert into <b>tracked work</b>: one Jira work item per investigation, a task with an<br>
+  <b>owner and a due date</b> for every change, a weekly Confluence brief, and <b>every version<br>
+  of the cluster kept</b> after NCBI stops publishing it. The alerts already exist. The memory does not.
+</p>
+
+<p align="center">
+  <b>Apps for Specialized Industries</b>&nbsp;·&nbsp;Codegeist 2026&nbsp;·&nbsp;Public data only, no patient records
+</p>
+
+<p align="center">
+  <b>Install:</b> <a href="https://developer.atlassian.com/console/install/46f13a2b-a586-4722-99d6-b9ce0cdcbccf?signature=AYABeIpTnfpdfy4LG%2BdTuVsnHHIAAAADAAdhd3Mta21zAEthcm46YXdzOmttczp1cy13ZXN0LTI6NzA5NTg3ODM1MjQzOmtleS83MDVlZDY3MC1mNTdjLTQxYjUtOWY5Yi1lM2YyZGNjMTQ2ZTcAuAECAQB4CxqLTo9l4lqXuFjNim1xJM%2Bp%2F3TVP9xHS2BrU5DRRucBIGvG8Ju66eNEjfXFp1hCGQAAAH4wfAYJKoZIhvcNAQcGoG8wbQIBADBoBgkqhkiG9w0BBwEwHgYJYIZIAWUDBAEuMBEEDIPvphydeSurwu4iewIBEIA7Bp9QqCzX4vUOxH1WMTdjzlZHkL%2FGtoLfzINOT%2FkpYu8jHGGYXWZXKxReJSasbdylAOTNgIfGRgHlL8EAB2F3cy1rbXMAS2Fybjphd3M6a21zOmV1LXdlc3QtMTo3MDk1ODc4MzUyNDM6a2V5LzQ2MzBjZTZiLTAwYzMtNGRlMi04NzdiLTYyN2UyMDYwZTVjYwC4AQICAHi9bVMAkme4qVQX1fQHo6ePw3H40A7cGfz7yrmSfBWMXgF7%2FYwzhdhkGt%2Fze2L2e2MCAAAAfjB8BgkqhkiG9w0BBwagbzBtAgEAMGgGCSqGSIb3DQEHATAeBglghkgBZQMEAS4wEQQMvCO5geVOoRlOi%2FbWAgEQgDuAkhQVi%2BYmT%2BidGobPz8O5UF%2FiUTvl35l1ZEC%2BH7lFuQtoHNphw9SrrM4G0w7DjNO6sOWcZK6v%2FXexggAHYXdzLWttcwBLYXJuOmF3czprbXM6dXMtZWFzdC0xOjcwOTU4NzgzNTI0MzprZXkvNmMxMjBiYTAtNGNkNS00OTg1LWI4MmUtNDBhMDQ5NTJjYzU3ALgBAgIAeDYASx0XCjkny4iLV6vz%2BKtEGSGT6kdt0QRpkn6D%2FlVEAfeTz84xgm0C67rmz8o1Wz8AAAB%2BMHwGCSqGSIb3DQEHBqBvMG0CAQAwaAYJKoZIhvcNAQcBMB4GCWCGSAFlAwQBLjARBAwgMCWxaYP6NjUrUccCARCAOxiCMhPcv3gX0ZUd1Sz19vA%2By%2BwgeGBhwp4SungM1tbpqff1a%2FFOz7UfsUfCPSjOhaJgiatvoOXI3hdFAgAAAAAMAAAQAAAAAAAAAAAAAAAAANE7VRuigzP4q07YYFt8B%2BX%2F%2F%2F%2F%2FAAAAAQAAAAAAAAAAAAAAAQAAADITar11mdahYlLEhAi0SgESMZdnJJSIyD0xEVxqx7uk9g%2FNSjIJdnEtVzVpT4hTGYAcdBM8ESNY5NmGTkSlm62tnH4%3D&product=jira&product=confluence">installation link</a>&nbsp;·&nbsp;<b>Setup:</b> <a href="docs/SETUP.md">two minutes</a>&nbsp;·&nbsp;<b>Video:</b> <i>link on submission</i>
+</p>
+
+<p align="center">
+  <a href="#how-it-works-in-four-steps"><b>◆ See how it works in four steps&nbsp;→</b></a>&nbsp;&nbsp;·&nbsp;&nbsp;<a href="#the-journey">The journey</a>
+</p>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/Forge-Jira_·_Confluence_·_Rovo-0052CC" alt="Built on Atlassian Forge, across Jira, Confluence and Rovo">
+  <img src="https://img.shields.io/badge/Teamwork_Graph-188_isolate_documents-2ea043" alt="188 isolate documents written into the Teamwork Graph">
+  <img src="https://img.shields.io/badge/NCBI-read_live,_no_copy-1F2940" alt="Cluster data is read live from NCBI Pathogen Detection">
+  <img src="https://img.shields.io/badge/patient_data-none-5D6B7A" alt="The app holds no patient data">
+  <img src="https://img.shields.io/badge/largest_cluster-622_isolates_in_3.8s-2ea043" alt="A 622 isolate cluster is read and parsed inside Forge in 3.8 seconds">
+</p>
+
+---
+
+## The problem
+
+A cluster of *Salmonella* genomes is the earliest honest sign that scattered illnesses are one
+outbreak. NCBI Pathogen Detection recomputes those clusters every few days from sequences sent in
+by labs around the world, and anyone can watch them. Ireland did not need new data to see that its
+cases matched a British cluster: the match was in a public file from **15 February 2026**. The
+first public notice came on **16 April**. Sixty days sat between the two.
+
+Nothing was hidden in those sixty days. The alert exists already, as an NCBI saved search, a UKHSA
+table, an EpiPulse email. What does not exist is anywhere for the alert to land. An email tells you
+a cluster grew; it does not say who rings the Dutch focal point, when the lab was last chased for a
+missing collection date, or what the cluster looked like last month. NCBI keeps a cluster version
+for about thirty days and then replaces it, so the record an investigation was working from is gone
+by the time anyone asks.
+
+Teams answer this with spreadsheets and inboxes, and the answer does not survive a handover.
+
+## How it works, in four steps
+
+1. **Watch a cluster from the investigation.** One Jira work item is one investigation. The panel
+   takes an NCBI cluster accession, your own index isolates (the first cases you are reasoning
+   from) and a SNP threshold, checks all three against NCBI before saving, and starts watching.
+2. **Every change becomes work.** An hourly check compares the cluster with what the investigation
+   has already been told. A new country, a first food or environmental isolate, growth within your
+   threshold, a record with no collection date, a closed investigation whose cluster moved again:
+   each becomes a subtask with the right owner by role, a due date in working days, and the
+   isolates listed. Jira's own reminders then chase the work.
+3. **The brief writes itself.** Each week a Confluence page is rebuilt from the differences since
+   the last one: new isolates by country and source, the cluster total, the decisions still open.
+4. **The memory outlives NCBI.** Every version of a watched cluster, and every isolate in it, is
+   written into the Teamwork Graph and linked to the investigations watching it. Searching a run
+   accession in Rovo finds the isolate, the investigation and the brief, long after NCBI has
+   retired that version.
+
+## What a judge sees on their own site
+
+One button on the app's settings page loads three real outbreaks against their real NCBI clusters,
+in about a minute.
+
+| Investigation | What it shows |
+|---|---|
+| *Salmonella* Bovismorbificans ST377, sprouted seeds | Watching starts on 14 February 2026, the day before the Irish isolates matched, then catches up: 48 isolates and six tasks, and a Replay tab that steps through the year day by day with the sixty-day gap marked |
+| *Salmonella* Strathcona ST2559, Sicilian tomatoes | A cluster that still grows most weeks. Watching starts six weeks before the button is pressed, so the tasks are that month's: on 17 December it raised a first isolate from Canada, three isolates within five SNPs, and a record with no collection date |
+| *Salmonella* Oranienburg, US sprouts | An investigation closed in 2025 whose cluster gained a clinical isolate on 28 October 2026. The work item is already Done, so the task reads "decide whether to reopen" |
+
+## Architecture
+
+| Layer | What |
+|---|---|
+| Jira | A panel on each investigation (watch form, four figures, growth chart, distance-from-index chart, isolate table, Replay tab, task list), an admin page for roles and the demo loader, and subtasks with owners, due dates and priorities |
+| Confluence | One weekly brief per investigation, written as the app, rebuilt in place |
+| Teamwork Graph | A connector that writes one document per cluster version and one per isolate, associated with the investigations that watch them |
+| Rovo | An agent with five actions, the same five offered to MCP clients as tools |
+| Engine | An hourly scheduled trigger, a release walker that cannot miss a change inside NCBI's thirty-day window, and a diff that turns version differences into tasks |
+| NCBI reader | Gzip, tar, BER-encoded ASN.1 and Newick parsers written for this app, with no dependencies, so a 4.3 MB cluster archive is read inside Forge |
+| Storage | Forge key-value store: watches, what each investigation has seen, its isolate history, settings, and one cached cluster per NCBI release |
+
+Read it top to bottom: NCBI publishes, the reader parses, the engine diffs, Jira carries the work,
+Confluence carries the account of it, and the graph keeps the versions NCBI drops. Nothing is
+copied anywhere else, and no patient data enters the app at any point.
+
+**The model never counts.** Every isolate, date, distance and total in a task, a brief or an
+agent's answer is computed from NCBI's own files by code. The Rovo agent is given those numbers
+and the words to explain them, and it is given no arithmetic of its own.
+
+## Run it
+
+```bash
+npm install                 # Forge CLI and the app's runtime packages
+npm run verify:data         # recompute the demo numbers from NCBI's public FTP, about 4.4 MB
+scripts/forge login         # your own Atlassian API token
+scripts/forge deploy -e development
+scripts/forge install --site <your-site>.atlassian.net --product jira
+```
+
+An admin then connects the "NCBI Pathogen Detection" connector under Connected apps, which is what
+lets the app write to the Teamwork Graph. [docs/SETUP.md](docs/SETUP.md) has the judge's path,
+including the one-button demo.
+
+## The journey
+
+The first idea was a sample tracker for sequencing labs. It was dropped on 7 December because the
+interesting problem is not where a sample is, it is what a cluster did while nobody was looking.
+
+The riskiest assumption was that Forge could read NCBI's archives at all. The files are gzipped
+tars holding a BER-encoded ASN.1 tree and a Newick tree, there is no library for either in a Forge
+runtime, and the largest cluster is 4.3 MB. That spike ran on 8 December: parsers written from the
+format specifications, no dependencies, and the 4.3 MB archive read and parsed inside Forge. On
+17 December, measured again with the caches cleared, a cold read was 3.3 seconds for the hero
+cluster and 3.8 for the 622-isolate one, with the SNP distances taking 2 to 31 ms.
+
+The replay was rebuilt twice. NCBI keeps only a handful of old snapshots, so stepping through a
+year by downloading them is slow and will break when NCBI thins the folder. Rebuilding the history
+from each isolate's own creation date gives the same answer from one file, and on 9 December it
+matched all four snapshots NCBI still keeps of the hero cluster.
+
+The graph was the last thing to be believed. Writing isolates into the Teamwork Graph appeared to
+work for a week: the call returned HTTP 200 every time. It was refusing every document, and saying
+so only in the response body, because the associations block needs its own `lastUpdatedAt`. A
+refused write is now an error. On 17 December, searching a run accession in Rovo returned 41
+documents from the connector beside 13 Jira results, and Rovo's answer cited 15 sources across the
+graph, the brief and the tasks.
+
+## What this is not
+
+- **Not a case management system.** Patient line lists stay in CIDR, SEDRIC or EpiPulse. The app
+  holds public isolate metadata from NCBI and the team's own work, and links out to event codes.
+- **Not a cluster detection method.** NCBI computes the clusters and the SNP distances; Cluster
+  Watch measures growth against your index isolates and tells you who should act.
+- **Not a substitute for a reference laboratory.** Every number is traceable to a file on NCBI's
+  FTP, and the panel links each isolate back to its own NCBI record so a scientist can check it.
+- **There is no unit test suite.** The guard is `npm run verify:data`, which recomputes every
+  figure in this README from NCBI's live files, and the measurements recorded with their dates.
+- **Unfinished:** the SNP tree is shown as a distance profile rather than drawn, because Atlassian
+  UI Kit cannot draw one; the Marketplace listing is not submitted.
+
+## Repo layout
+
+```text
+src/
+  ncbi/          gzip, tar, ASN.1 and Newick readers for NCBI's cluster archives
+  panel/         what the Jira panel shows, and the stored shape of a cluster
+  watch/         the diff, the tasks it raises, the release walker and the replay
+  brief/         the weekly Confluence brief
+  rovo/          the agent's five actions
+  frontend/      the panel and the settings page, in Atlassian UI Kit
+  graph.js       the Teamwork Graph connector
+  engine.js      the hourly check across every watched investigation
+  demo.js        the one-button demo: three real outbreaks
+docs/SETUP.md    the judge's path, two minutes
+scripts/         the Forge CLI wrapper and the data verifier
+```
+
+## Stack
+
+`Atlassian Forge` · `UI Kit` · `Jira Cloud REST v3` · `Confluence Cloud REST v2` · `Teamwork Graph connector` · `Rovo agent and MCP` · `Forge key-value store` · `Node 24` · `React 18`
+
+## License
+
+[MIT](./LICENSE). Open source and free for commercial use.
+
+<p align="center"><sub>
+Public isolate metadata only. Patient data stays in the case system.<br>
+Faith Ogundimu · Codegeist 2026 · December 2026
+</sub></p>
