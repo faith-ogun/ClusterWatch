@@ -177,7 +177,7 @@ function Replay({ members, n, events, brief }) {
           title={`${gap.days} days from the NCBI match to the first outbreak report`}
           actions={[<SectionMessageAction key="go" onClick={() => setAt(matchIndex)}>{`Go to ${longDate(gap.matchDate)}`}</SectionMessageAction>]}
         >
-          <Text>{`NCBI added ${gap.run} (${gap.country}) on ${longDate(gap.matchDate)}, ${plural(gap.snps, 'SNP')} from an index isolate. Cluster Watch would have raised a task that day. The first outbreak report followed on ${longDate(gap.eventDate)}: ${gap.eventLabel}.`}</Text>
+          <Text>{`NCBI added ${gap.run} (${gap.country}) on ${longDate(gap.matchDate)}, ${plural(gap.snps, 'SNP')} from an index isolate. Cluster Watch would have raised a task that day. First report, ${longDate(gap.eventDate)}: ${gap.eventLabel}.`}</Text>
         </SectionMessage>
       ) : null}
 
