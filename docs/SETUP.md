@@ -36,8 +36,10 @@ Loading it again is safe: it reuses the space and the investigation and never ra
 
 - **The Cluster Watch panel** on the investigation: the cluster, the isolates within 2 SNPs of the index isolates, the countries, and the tasks with owners and due dates.
 - **Replay**: steps through 2026 day by day, showing the tasks Cluster Watch would have raised on each date beside the outbreak reports. The Irish-UK match was in NCBI on 15 Feb; Ireland's first EpiPulse report, which opened the European alert, came on 16 Apr.
+- **Assign a task to the agent**: open a Cluster Watch task (for example OI-4, "First isolate from Canada"), press **Agents** in the work item's header and choose **Cluster Watch**. The first time, Jira asks to enable the agent for work items: press **Enable**. The agent gathers the evidence and drafts the owner's message, then waits; review the draft, press **Confirm selected**, and it is saved on the task as a comment from Cluster Watch.
 - **Check now**: reads NCBI now and raises tasks for anything new.
 - **Write this week's brief**: rebuilds the Confluence brief.
+- **MCP**: in Atlassian Administration, Apps, Sites, your site, Connected apps, Cluster Watch, press **Enable tools** under Tools. An MCP client (for example Claude, as a custom connector) then connects to `https://mcp.atlassian.com/forge/46f13a2b-a586-4722-99d6-b9ce0cdcbccf` and signs in to Atlassian.
 - **Ask Rovo**: choose the **Cluster Watch** agent and try "Which investigations has ERR16669653 touched?" or "What changed on the sprouted seeds investigation since 1 August 2026?".
 - **Settings** (where you loaded the demo): choose who owns each kind of task. Saving assigns the open tasks that have no owner.
 
