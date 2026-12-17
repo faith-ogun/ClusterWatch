@@ -52,7 +52,7 @@ export function clusterVersionDocument({ cluster, release, organism, issueKeys, 
     createdAt: now,
     lastUpdatedAt: now,
     permissions: [{ accessControls: [{ principals: [{ type: 'ATLASSIAN_WORKSPACE' }] }] }],
-    associations: issueKeys.length ? { set: [{ associationType: 'issueIdOrKeys', values: issueKeys }] } : undefined,
+    associations: issueKeys.length ? { lastUpdatedAt: now, set: [{ associationType: 'issueIdOrKeys', values: issueKeys }] } : undefined,
     'atlassian:document': {
       type: { category: 'DOCUMENT' },
       content: { mimeType: 'text/plain', text },
@@ -66,6 +66,9 @@ export async function writeClusterVersion(args) {
   if (!id) throw new Error('No Teamwork Graph connection yet: an admin connects it under Atlassian Administration, Apps, Connected apps');
   const doc = clusterVersionDocument(args);
   const res = await graph.setObjects({ objects: [doc], connectionId: id });
+  // setObjects answers 200 and reports a rejected object in the body, so the caller is told here
+  // rather than believing a version was kept that the graph never stored.
+  if (res && res.success === false) throw new Error(`The graph refused ${doc.id}: ${res.error || 'no reason given'}`);
   return { connectionId: id, objectId: doc.id, response: res };
 }
 
@@ -95,7 +98,7 @@ export function isolateDocument({ member, clusterVersion, organism, issueKeys })
     createdAt: now,
     lastUpdatedAt: now,
     permissions: [{ accessControls: [{ principals: [{ type: 'ATLASSIAN_WORKSPACE' }] }] }],
-    associations: issueKeys.length ? { set: [{ associationType: 'issueIdOrKeys', values: issueKeys }] } : undefined,
+    associations: issueKeys.length ? { lastUpdatedAt: now, set: [{ associationType: 'issueIdOrKeys', values: issueKeys }] } : undefined,
     'atlassian:document': {
       type: { category: 'DOCUMENT' },
       content: { mimeType: 'text/plain', text },
@@ -115,7 +118,8 @@ export async function writeIsolates({ members, clusterVersion, organism, issueKe
   let written = 0;
   for (let i = 0; i < take.length; i += CHUNK) {
     const objects = take.slice(i, i + CHUNK).map((member) => isolateDocument({ member, clusterVersion, organism, issueKeys }));
-    await graph.setObjects({ objects, connectionId: id });
+    const res = await graph.setObjects({ objects, connectionId: id });
+    if (res && res.success === false) console.log(JSON.stringify({ graph: 'isolates refused', error: res.error, first: objects[0].id }));
     written += objects.length;
   }
   return { written, skipped: members.length - take.length };
