@@ -97,9 +97,10 @@ const KIND = {
   growth: { label: 'growth', appearance: 'inprogress' },
   metadata: { label: 'missing data', appearance: 'default' },
   reopened: { label: 'reopen?', appearance: 'removed' },
+  retired: { label: 'cluster retired', appearance: 'moved' },
 };
 const NO_EVENTS = [];
-const KIND_ROLE = { reopened: 'lead', growth: 'epi', 'new-country': 'liaison', 'first-non-clinical': 'food', metadata: 'lab' };
+const KIND_ROLE = { reopened: 'lead', retired: 'lead', growth: 'epi', 'new-country': 'liaison', 'first-non-clinical': 'food', metadata: 'lab' };
 const today = () => new Date().toISOString().slice(0, 10);
 
 function Tasks({ tasks, settingsPath }) {
@@ -421,7 +422,11 @@ function Panel() {
     );
   }
   if (data.error) {
-    return <SectionMessage appearance="warning" title="NCBI could not be reached"><Text>{data.error}</Text></SectionMessage>;
+    return (
+      <SectionMessage appearance="warning" title={data.retired ? 'NCBI no longer publishes this cluster' : 'NCBI could not be reached'}>
+        <Text>{data.retired ? `${data.error} NCBI merges clusters into larger ones as isolates are added. Find the cluster that now holds your index isolates and change the watch.` : data.error}</Text>
+      </SectionMessage>
+    );
   }
 
   const { cluster, watch } = data;
@@ -473,7 +478,11 @@ function Panel() {
         </Text>
         <GraphStatus version={cluster.version} />
         {data.stale ? (
-          <SectionMessage appearance="warning"><Text>{`NCBI did not answer just now (${data.stale}); this is the last version Cluster Watch read.`}</Text></SectionMessage>
+          <SectionMessage appearance="warning" title={data.retired ? 'NCBI no longer publishes this cluster' : undefined}>
+            <Text>{data.retired
+              ? `${data.stale} This is the last version Cluster Watch read, and the Teamwork Graph keeps every version it saw. Find the cluster that now holds your index isolates and change the watch.`
+              : `NCBI did not answer just now (${data.stale}); this is the last version Cluster Watch read.`}</Text>
+          </SectionMessage>
         ) : null}
       </Stack>
 

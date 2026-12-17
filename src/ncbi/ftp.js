@@ -74,6 +74,12 @@ export async function findClusterVersion(fetchFn, group, pdg, base, hint = 1) {
   const res = await fetchFn(paths.snpTreesListing(group, pdg));
   if (!res.ok) throw new Error(`SNP_trees listing: HTTP ${res.status}`);
   const m = (await res.text()).match(new RegExp(`${base}\\.(\\d+)\\.tar\\.gz`));
-  if (!m) throw new Error(`${base} is not in NCBI release ${pdg}`);
+  if (!m) {
+    // NCBI merges clusters into larger ones and retires accessions, so a watch can outlive its
+    // cluster. The code lets the caller tell this apart from NCBI being unreachable.
+    const gone = new Error(`${base} is not in NCBI release ${pdg}: NCBI has merged or retired it`);
+    gone.code = 'cluster-missing';
+    throw gone;
+  }
   return `${base}.${m[1]}`;
 }

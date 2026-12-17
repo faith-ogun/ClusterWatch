@@ -135,11 +135,54 @@ async function raiseTask({ issue, task, d, watch, cluster, roles }) {
   return { key: created.key, kind: task.kind, created: true };
 }
 
+// NCBI merges clusters into larger ones and retires accessions, so a watch can outlive its
+// cluster. The team is told once, on the investigation, rather than the check failing silently
+// every hour. The task is guarded like the rolled-up ones, so it is raised only once.
+async function raiseRetired(issueKey, watch, why) {
+  const open = await kvs.get(openKey(issueKey, 'retired'));
+  if (open) {
+    const cur = await api.asApp().requestJira(route`/rest/api/3/issue/${open}?fields=status`);
+    const body = cur.ok ? await cur.json() : null;
+    if (body && body.fields.status.statusCategory.key !== 'done') return { key: open, kind: 'retired', updated: true };
+  }
+  const issue = await jira(route`/rest/api/3/issue/${issueKey}?fields=status,project`);
+  const typeId = await subtaskTypeId(issue.fields.project.id);
+  const priorities = await priorityIds(issue.fields.project.id, typeId);
+  const priorityId = priorities.high;
+  const created = await jira(route`/rest/api/3/issue`, {
+    method: 'POST',
+    body: JSON.stringify({ fields: {
+      project: { id: issue.fields.project.id },
+      parent: { key: issueKey },
+      issuetype: { id: typeId },
+      ...(priorityId ? { priority: { id: priorityId } } : {}),
+      summary: `NCBI no longer publishes cluster ${watch.pds}: choose the cluster to follow`.slice(0, 250),
+      description: doc(
+        para(text(`Cluster Watch could not find ${watch.pds} in NCBI's latest release. ${why}`)),
+        para(text('NCBI merges clusters into larger ones as isolates are added, and the old accession stops being published. The panel still shows the last version Cluster Watch read, and the Teamwork Graph keeps every version it saw.')),
+        para(text('Open the isolates browser, find the cluster that now holds your index isolates, and change the watch from the Cluster Watch panel.')),
+        para(link('NCBI Pathogen Detection isolates browser', `https://www.ncbi.nlm.nih.gov/pathogens/isolates/#${watch.indexRuns[0] || watch.pds}`)),
+      ),
+      duedate: addWorkingDays(new Date(), 1),
+      labels: ['cluster-watch', 'cw-retired'],
+    } }),
+  });
+  await kvs.set(openKey(issueKey, 'retired'), created.key);
+  return { key: created.key, kind: 'retired', created: true };
+}
+
 // Checks one investigation. cluster may be passed in when several investigations watch it.
 export async function checkInvestigation(issueKey, { cluster } = {}) {
   const watch = await getWatch(issueKey);
   if (!watch) return { issueKey, skipped: 'no watch' };
-  const current = cluster || (await loadCluster(watch.pds));
+  let current;
+  try {
+    current = cluster || (await loadCluster(watch.pds));
+  } catch (e) {
+    if (e.code !== 'cluster-missing') throw e;
+    const raised = await raiseRetired(issueKey, watch, String(e.message || e));
+    return { issueKey, retired: true, raised: [raised] };
+  }
   const seen = await kvs.get(seenKey(issueKey));
   if (!seen) return { issueKey, baseline: await setBaseline(issueKey, current) };
 

@@ -127,12 +127,14 @@ export async function getPanel(issueKey) {
   if (!watch) return { watch: null };
   let cluster;
   let stale = null;
+  let retired = false;
   try {
     cluster = await loadCluster(watch.pds);
   } catch (e) {
     cluster = await kvs.get(clusterKey(watch.pds));
     stale = e.message;
-    if (!cluster) return { watch, error: `NCBI could not be reached: ${e.message}` };
+    retired = e.code === 'cluster-missing';
+    if (!cluster) return { watch, retired, error: retired ? e.message : `NCBI could not be reached: ${e.message}` };
   }
-  return { watch, stale, cluster: shapePanel(watch, cluster) };
+  return { watch, stale, retired, cluster: shapePanel(watch, cluster) };
 }

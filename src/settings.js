@@ -12,7 +12,7 @@ export const ROLES = [
   { key: 'food', name: 'Food safety lead', does: 'Follows up food and environmental isolates' },
   { key: 'lab', name: 'Lab liaison', does: 'Chases missing collection dates with submitting labs' },
 ];
-const ROLE_OF_KIND = { reopened: 'lead', growth: 'epi', 'new-country': 'liaison', 'first-non-clinical': 'food', metadata: 'lab' };
+const ROLE_OF_KIND = { reopened: 'lead', retired: 'lead', growth: 'epi', 'new-country': 'liaison', 'first-non-clinical': 'food', metadata: 'lab' };
 const KEY = 'settings';
 const ACCOUNT_RE = /^[A-Za-z0-9:_-]{10,128}$/;
 
