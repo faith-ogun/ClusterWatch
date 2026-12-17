@@ -9,13 +9,13 @@ import * as rovo from './rovo/actions.js';
 import { demoBrief, demoCheck, demoClosed, demoInvestigation, demoLive, demoSpace, removeDemo } from './demo.js';
 import { getSettings, tasksOf } from './settings.js';
 import { DEMOS, pickIndexRuns } from './setup.js';
-import { shapePanel } from './panel/shape.js';
+import { expand as expandMember, shapePanel } from './panel/shape.js';
 import api, { fetch, route } from '@forge/api';
 import { kvs } from '@forge/kvs';
 import { readClusterArchive } from './ncbi/archive.js';
-import { indexStatus, readBack, writeClusterVersion } from './graph.js';
+import { indexStatus, readBack, writeClusterVersion, writeIsolates } from './graph.js';
 import { seedInvestigation } from './setup.js';
-import { getWatch, loadCluster, setBaseline } from './panel/data.js';
+import { allWatches, getWatch, loadCluster, setBaseline } from './panel/data.js';
 import { checkInvestigation } from './watch/check.js';
 import { fetchArchive, latestRelease, readDescriptor, readNewIsolates } from './ncbi/ftp.js';
 
@@ -182,6 +182,19 @@ export async function webSpike(request) {
       }
     }
     return json({ at: new Date().toISOString(), out });
+  }
+  // Rewrites a cluster's graph documents with the investigations that watch it today, after a
+  // test space has been removed. Raises no tasks.
+  if (action === 'regraph' && q.issue) {
+    const issueKey = q.issue[0];
+    const watch = await getWatch(issueKey);
+    if (!watch) return json({ error: `${issueKey} has no watch` });
+    const cluster = await loadCluster(watch.pds);
+    const watchers = (await allWatches()).filter((w) => w.watch.pds === watch.pds).map((w) => w.issueKey);
+    const members = cluster.members.map(expandMember).map((m) => ({ ...m, isolation_source: m.source }));
+    const version = await writeClusterVersion({ cluster: { pds: cluster.version, members }, release: cluster.release, organism: cluster.group || 'Salmonella', issueKeys: watchers });
+    const isolates = await writeIsolates({ members, clusterVersion: cluster.version, organism: cluster.group || 'Salmonella', issueKeys: watchers });
+    return json({ issueKey, version: cluster.version, watchers, cluster: version.objectId, isolates });
   }
   if (action === 'graphget' && q.id) return json(await readBack(q.id[0]).catch((e) => ({ error: String(e.message || e) })));
   if (action === 'graph' && q.id) return json(await indexStatus(q.id[0]).catch((e) => ({ error: String(e.message || e) })));

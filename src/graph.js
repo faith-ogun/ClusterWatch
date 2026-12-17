@@ -110,11 +110,15 @@ export function isolateDocument({ member, clusterVersion, organism, issueKeys })
 const CHUNK = 20;
 const MOST_PER_CHECK = 120;
 
-// Writes the isolates that just joined a watched cluster, in chunks the graph accepts.
+// Writes isolates into the graph in chunks the graph accepts. Newest first, so the cap keeps
+// what a team is most likely to search for.
 export async function writeIsolates({ members, clusterVersion, organism, issueKeys }) {
   const id = await connectionId();
   if (!id) throw new Error('No Teamwork Graph connection yet');
-  const take = members.slice(0, MOST_PER_CHECK);
+  const take = members
+    .slice()
+    .sort((a, b) => String(b.target_creation_date || '').localeCompare(String(a.target_creation_date || '')))
+    .slice(0, MOST_PER_CHECK);
   let written = 0;
   for (let i = 0; i < take.length; i += CHUNK) {
     const objects = take.slice(i, i + CHUNK).map((member) => isolateDocument({ member, clusterVersion, organism, issueKeys }));

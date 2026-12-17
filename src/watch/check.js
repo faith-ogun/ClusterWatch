@@ -221,10 +221,15 @@ export async function checkInvestigation(issueKey, { cluster } = {}) {
       release: current.release, organism: current.group || 'Salmonella', issueKeys: watchers,
     });
     // The isolates that just joined go in as their own documents, so Rovo Search finds a run
-    // accession directly. Only the new ones: the cluster itself is already one document.
-    const joined = current.members.filter((m) => !before.has(m.t)).map(expand).map((m) => ({ ...m, isolation_source: m.source }));
+    // accession directly. The first time a cluster reaches the graph, the ones already in it go
+    // in too (newest first, capped), so a judge searching an older accession still finds it.
+    const graphedKey = `graphed:${current.base}`;
+    const first = !(await kvs.get(graphedKey));
+    const wanted = first ? current.members : current.members.filter((m) => !before.has(m.t));
+    const joined = wanted.map(expand).map((m) => ({ ...m, isolation_source: m.source }));
     const isolates = await writeIsolates({ members: joined, clusterVersion: current.version, organism: current.group || 'Salmonella', issueKeys: watchers });
-    graph = { ok: true, objectId: graph.objectId, isolates: isolates.written };
+    if (first) await kvs.set(graphedKey, { at: new Date().toISOString(), version: current.version });
+    graph = { ok: true, objectId: graph.objectId, isolates: isolates.written, firstWrite: first };
   } catch (e) {
     graph = { ok: false, error: String(e.message || e) };
   }
