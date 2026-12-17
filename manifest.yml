@@ -110,6 +110,17 @@ modules:
           type: string
           required: false
           description: The Jira key of the investigation, for example OI-2. Leave empty to use the work item the user is viewing.
+  # The same five actions, offered to MCP clients as tools, so a team can ask from outside
+  # Atlassian too. At most one module per app, at most 50 tools.
+  rovo:mcp:
+    - key: cluster-watch-mcp
+      name: Cluster Watch tools
+      tools:
+        - list-investigations
+        - investigation-changes
+        - find-isolate
+        - write-brief
+        - check-cluster
   webtrigger:
     - key: spike-webtrigger
       function: spike-web
@@ -170,6 +181,14 @@ resources:
     path: src/frontend/settings.jsx
 app:
   id: ari:cloud:ecosystem::app/46f13a2b-a586-4722-99d6-b9ce0cdcbccf
+  # Required for rovo:skill and rovo:mcp apps from 5 Jan 2027, which falls inside judging.
+  rovo:
+    tag: clwatch
+    description: Watches NCBI pathogen SNP clusters for outbreak investigations in Jira.
+    keywords:
+      - outbreak
+      - pathogen
+      - snp-cluster
   runtime:
     name: nodejs24.x
   # Teamwork Graph connectors need a Jira installation; Confluence is added for the weekly brief.

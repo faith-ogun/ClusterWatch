@@ -11,7 +11,7 @@ import { getSettings, tasksOf } from './settings.js';
 import api, { fetch, route } from '@forge/api';
 import { kvs } from '@forge/kvs';
 import { readClusterArchive } from './ncbi/archive.js';
-import { readBack, writeClusterVersion } from './graph.js';
+import { indexStatus, readBack, writeClusterVersion } from './graph.js';
 import { seedInvestigation } from './setup.js';
 import { getWatch, loadCluster, setBaseline } from './panel/data.js';
 import { checkInvestigation } from './watch/check.js';
@@ -155,6 +155,7 @@ export async function webSpike(request) {
     for (const k of keys.filter((x) => x.includes('cluster-watch-panel'))) values[k] = await (await api.asApp().requestJira(route`/rest/api/2/issue/${issue}/properties/${encodeURIComponent(k)}`)).json();
     return json({ status: res.status, keys, values });
   }
+  if (action === 'graph' && q.id) return json(await indexStatus(q.id[0]).catch((e) => ({ error: String(e.message || e) })));
   if (action === 'tasks' && q.issue) return json(await tasksOf(q.issue[0]).catch((e) => ({ error: String(e.message || e) })));
   if (action === 'undemo' && q.space) return json(await removeDemo({ spaceKey: q.space[0] }).catch((e) => ({ error: String(e.message || e) })));
   if (action === 'brief' && issue) return json(await writeBrief(issue, { end: q.end ? q.end[0] : undefined }).catch((e) => ({ error: String(e.message || e) })));

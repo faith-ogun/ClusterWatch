@@ -8,6 +8,7 @@ import { getPanel, saveWatch } from './panel/data.js';
 import { checkInvestigation } from './watch/check.js';
 import { getSettings, ROLES, saveSettings, tasksOf } from './settings.js';
 import { getBriefState, writeBrief } from './brief/publish.js';
+import { indexStatus } from './graph.js';
 import { demoBrief, demoCheck, demoClosed, demoInvestigation, demoLive, demoSpace, getDemoState } from './demo.js';
 
 const SETTINGS_MODULE = 'cluster-watch-settings';
@@ -32,6 +33,13 @@ export const handler = makeResolver({
     const key = issueKeyOf(req);
     const [panel, tasks, settings, brief] = await Promise.all([getPanel(key), tasksOf(key).catch(() => []), getSettings(), getBriefState(key).catch(() => null)]);
     return { ...panel, tasks, brief, defaultN: settings.n, settingsPath: settingsPathOf(req) };
+  },
+
+  // Asked for after the panel has drawn, so a slow graph never holds the panel up.
+  graphStatus: async (req) => {
+    const version = String((req.payload || {}).version || '');
+    if (!/^PDS\d{9}\.\d+$/.test(version)) return { connected: false };
+    return indexStatus(version);
   },
 
   saveWatch: async (req) => saveWatch(issueKeyOf(req), req.payload || {}),

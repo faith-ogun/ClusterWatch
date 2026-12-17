@@ -260,6 +260,39 @@ function CheckResult({ res }) {
   );
 }
 
+// Whether this cluster version is in the Teamwork Graph and findable in Rovo. Asked for after
+// the panel has drawn, so a slow graph never holds the cluster up.
+function GraphStatus({ version }) {
+  const [g, setG] = useState(null);
+  useEffect(() => {
+    let live = true;
+    invoke('graphStatus', { version }).then((r) => live && setG(r)).catch(() => live && setG({ error: 'not available' }));
+    return () => { live = false; };
+  }, [version]);
+  if (!g) return null;
+  if (!g.connected) {
+    return (
+      <Inline space="space.100" alignBlock="center" shouldWrap>
+        <Lozenge>Teamwork Graph not connected</Lozenge>
+        <Text size="small" color="color.text.subtle">An admin connects "NCBI Pathogen Detection" in Atlassian Administration, Connected apps, to keep every cluster version after NCBI drops it at 30 days.</Text>
+      </Inline>
+    );
+  }
+  const indexed = g.status === 'INDEXED';
+  return (
+    <Inline space="space.100" alignBlock="center" shouldWrap>
+      <Lozenge appearance={indexed ? 'success' : 'inprogress'}>{indexed ? 'Kept in the Teamwork Graph' : 'Teamwork Graph: indexing'}</Lozenge>
+      <Text size="small" color="color.text.subtle">
+        {g.error
+          ? `The graph did not answer: ${g.error}`
+          : indexed
+            ? `${version} and its isolates are in the graph, so Rovo finds them by name. Kept after NCBI retires the version.`
+            : `${version} is written; Rovo can find it once indexing finishes.`}
+      </Text>
+    </Inline>
+  );
+}
+
 // The public record beside the cluster's own growth: when each notice came out, and how many
 // isolates were already in NCBI that day. This is the gap the investigation is trying to close.
 function Notices({ events, members }) {
@@ -436,6 +469,7 @@ function Panel() {
           {`NCBI release ${cluster.release}${cluster.clustersPublished ? `, published ${longDate(cluster.clustersPublished)}` : ''}. `}
           <Link href={browserUrl(cluster.version)} openNewTab>Open in the NCBI Isolates Browser</Link>
         </Text>
+        <GraphStatus version={cluster.version} />
         {data.stale ? (
           <SectionMessage appearance="warning"><Text>{`NCBI did not answer just now (${data.stale}); this is the last version Cluster Watch read.`}</Text></SectionMessage>
         ) : null}

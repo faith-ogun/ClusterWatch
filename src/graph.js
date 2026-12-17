@@ -69,6 +69,73 @@ export async function writeClusterVersion(args) {
   return { connectionId: id, objectId: doc.id, response: res };
 }
 
+// One document per isolate, so Rovo Search finds a run accession on its own and the graph can
+// answer "which investigations has this isolate touched?" without the app's own store. Isolates
+// are written as they arrive (the connector declares incremental sync), never the whole cluster
+// at once: a cluster of 621 would be 621 writes on every check.
+export function isolateDocument({ member, clusterVersion, organism, issueKeys }) {
+  const now = new Date().toISOString();
+  const run = member.Run || member.asm_acc || member.target_acc;
+  const country = member.country || 'country not stated';
+  const type = [member.epi_type, member.isolation_source].filter(Boolean).join(', ');
+  const text = [
+    `${run} is an isolate of ${organism} in NCBI Pathogen Detection SNP cluster ${clusterVersion}.`,
+    `Reported from ${country}${type ? `, ${type}` : ''}.`,
+    `Added to NCBI ${member.target_creation_date || 'date not stated'}; collected ${member.collection_date || 'date not stated'}.`,
+    member.sra_center ? `Submitted by ${member.sra_center}.` : '',
+    issueKeys.length ? `Investigations watching this cluster: ${issueKeys.join(', ')}.` : '',
+  ].filter(Boolean).join('\n');
+  return {
+    schemaVersion: '1.0',
+    id: run,
+    updateSequenceNumber: Date.now(),
+    displayName: `${run} · ${country} · ${clusterVersion}`,
+    description: `Isolate ${run} of ${organism}, ${country}, in cluster ${clusterVersion}.`,
+    url: `https://www.ncbi.nlm.nih.gov/sra/${run}`,
+    createdAt: now,
+    lastUpdatedAt: now,
+    permissions: [{ accessControls: [{ principals: [{ type: 'ATLASSIAN_WORKSPACE' }] }] }],
+    associations: issueKeys.length ? { set: [{ associationType: 'issueIdOrKeys', values: issueKeys }] } : undefined,
+    'atlassian:document': {
+      type: { category: 'DOCUMENT' },
+      content: { mimeType: 'text/plain', text },
+      labels: [run, clusterVersion.split('.')[0], member.country, member.epi_type].filter(Boolean).slice(0, 10),
+    },
+  };
+}
+
+const CHUNK = 20;
+const MOST_PER_CHECK = 120;
+
+// Writes the isolates that just joined a watched cluster, in chunks the graph accepts.
+export async function writeIsolates({ members, clusterVersion, organism, issueKeys }) {
+  const id = await connectionId();
+  if (!id) throw new Error('No Teamwork Graph connection yet');
+  const take = members.slice(0, MOST_PER_CHECK);
+  let written = 0;
+  for (let i = 0; i < take.length; i += CHUNK) {
+    const objects = take.slice(i, i + CHUNK).map((member) => isolateDocument({ member, clusterVersion, organism, issueKeys }));
+    await graph.setObjects({ objects, connectionId: id });
+    written += objects.length;
+  }
+  return { written, skipped: members.length - take.length };
+}
+
+// Whether the graph has finished indexing an object, so the panel can say whether Rovo can
+// already find it. Atlassian documents no indexing time, so the panel shows the status itself.
+export async function indexStatus(externalId) {
+  const id = await connectionId();
+  if (!id) return { connected: false };
+  try {
+    const res = await graph.getObjectIndexStatusByExternalId({ externalId, objectType: 'atlassian:document', connectionId: id });
+    return res && res.success
+      ? { connected: true, status: res.status, checkedAt: res.checkedAt, lastIndexed: res.lastIndexedModifiedDate || null }
+      : { connected: true, error: (res && res.error) || 'no answer' };
+  } catch (e) {
+    return { connected: true, error: String(e.message || e) };
+  }
+}
+
 export async function readBack(externalId) {
   const id = await connectionId();
   return graph.getObjectByExternalId({ externalId, objectType: 'atlassian:document', connectionId: id });

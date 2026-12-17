@@ -9,7 +9,7 @@ import { annotate, countryName, diffVersions, tasksFor } from './diff.js';
 import { allWatches, getWatch, loadCluster, recordHistory, seenKey, setBaseline } from '../panel/data.js';
 import { getSettings } from '../settings.js';
 import { expand } from '../panel/shape.js';
-import { writeClusterVersion } from '../graph.js';
+import { writeClusterVersion, writeIsolates } from '../graph.js';
 
 const ROLE = { epi: 'epidemiologist', liaison: 'international liaison', food: 'food safety lead', lab: 'lab liaison', lead: 'outbreak lead' };
 const DUE_WORKING_DAYS = { reopened: 1, 'new-country': 1, 'first-non-clinical': 1, growth: 3, metadata: 5 };
@@ -153,11 +153,15 @@ export async function checkInvestigation(issueKey, { cluster } = {}) {
       cluster: { pds: current.version, members: current.members.map(expand).map((m) => ({ ...m, isolation_source: m.source })) },
       release: current.release, organism: current.group || 'Salmonella', issueKeys: watchers,
     });
-    graph = { ok: true, objectId: graph.objectId };
+    // The isolates that just joined go in as their own documents, so Rovo Search finds a run
+    // accession directly. Only the new ones: the cluster itself is already one document.
+    const joined = current.members.filter((m) => !before.has(m.t)).map(expand).map((m) => ({ ...m, isolation_source: m.source }));
+    const isolates = await writeIsolates({ members: joined, clusterVersion: current.version, organism: current.group || 'Salmonella', issueKeys: watchers });
+    graph = { ok: true, objectId: graph.objectId, isolates: isolates.written };
   } catch (e) {
     graph = { ok: false, error: String(e.message || e) };
   }
-  console.log(JSON.stringify({ graph: graph.ok ? 'written' : 'not written', issueKey, version: current.version, error: graph.error }));
+  console.log(JSON.stringify({ graph: graph.ok ? 'written' : 'not written', issueKey, version: current.version, isolates: graph.isolates, error: graph.error }));
 
   const nowTargets = new Set(current.members.map((m) => m.t));
   await recordHistory(issueKey, {
