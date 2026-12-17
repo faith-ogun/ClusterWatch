@@ -1,6 +1,6 @@
 // The three demo investigations, created as the app so the panel shows real data the first time
 // a work item is opened. Each one is a real 2025 or 2026 outbreak with its real NCBI cluster:
-//   hero     the 60-day gap between the public record and the public notice;
+//   hero     the 60 days between the NCBI match and the first outbreak report;
 //   live     a cluster that still gains isolates most weeks, so judges see live changes;
 //   closed   an investigation that was closed and whose cluster grew again a year later.
 // Every figure comes from [[NCBI demo data, verified 7 Dec 2026]]; index isolates are confirmed

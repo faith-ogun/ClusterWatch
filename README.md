@@ -39,7 +39,7 @@
 </p>
 
 <p align="center">
-  <img src="assets/readme/hero.gif" width="92%" alt="A screen recording of Cluster Watch in Jira. The camera opens on the whole outbreak investigation, scrolls and zooms into the watched NCBI cluster kept in the Teamwork Graph, then the figures (52 isolates, 49 within two SNPs of an index isolate, four countries), then the six tasks with owners, priorities and due dates. The cursor clicks Replay, the camera settles on the sixty days between the NCBI match and the first public notice, and a second click opens 15 February 2026, when an Irish isolate joined at zero SNPs and raised three tasks.">
+  <img src="assets/readme/hero.gif" width="92%" alt="A screen recording of Cluster Watch in Jira. The camera opens on the whole outbreak investigation, scrolls and zooms into the watched NCBI cluster kept in the Teamwork Graph, then the figures (52 isolates, 49 within two SNPs of an index isolate, four countries), then the six tasks with owners, priorities and due dates. The cursor clicks Replay, the camera settles on the sixty days between the NCBI match and the first outbreak report, and a second click opens 15 February 2026, when an Irish isolate joined at zero SNPs and raised three tasks.">
 </p>
 
 ---
@@ -48,16 +48,18 @@
 
 A cluster of *Salmonella* genomes is the earliest honest sign that scattered illnesses are one
 outbreak. NCBI Pathogen Detection recomputes those clusters every few days from sequences sent in
-by labs around the world, and anyone can watch them. Ireland did not need new data to see that its
-cases matched a British cluster: the match was in a public file from **15 February 2026**. The
-first public notice came on **16 April**. Sixty days sat between the two.
+by labs around the world, and anyone can watch them. In this year's alfalfa sprouts outbreak, a
+sample from Ireland joined a cluster of British samples at 0 SNPs on **15 February 2026**, in a
+public NCBI file. Ireland reported its first three cases to EpiPulse, Europe's outbreak platform,
+on **16 April**, and that report opened the European alert.
 
-Nothing was hidden in those sixty days. The alert exists already, as an NCBI saved search, a UKHSA
-table, an EpiPulse email. What does not exist is anywhere for the alert to land. An email tells you
-a cluster grew; it does not say who rings the Dutch focal point, when the lab was last chased for a
-missing collection date, or what the cluster looked like last month. NCBI keeps a cluster version
-for about thirty days and then replaces it, so the record an investigation was working from is gone
-by the time anyone asks.
+The alerts already exist, as an NCBI saved search, a UKHSA table, an EpiPulse email. What does not
+exist is anywhere for an alert to land. An email tells you a cluster grew; it does not say who
+rings the Dutch focal point, when the lab was last chased for a missing collection date, or what the
+cluster looked like last month. NCBI keeps a cluster version for about thirty days and then replaces
+it, so the record an investigation was working from is gone by the time anyone asks. Cluster Watch
+is built so that a match like the one on 15 February becomes a task, with an owner and a due date,
+the day it appears.
 
 Teams answer this with spreadsheets and inboxes, and the answer does not survive a handover.
 

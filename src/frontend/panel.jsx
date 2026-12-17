@@ -157,7 +157,7 @@ const forReplay = (members) => members.map((m) => ({
 }));
 
 function stepLabel(s) {
-  return s.kind === 'event' ? `${longDate(s.date)} · public notice` : `${longDate(s.date)} · +${plural(s.added, 'isolate')}`;
+  return s.kind === 'event' ? `${longDate(s.date)} · outbreak report` : `${longDate(s.date)} · +${plural(s.added, 'isolate')}`;
 }
 
 function Replay({ members, n, events, brief }) {
@@ -174,10 +174,10 @@ function Replay({ members, n, events, brief }) {
       {gap && gap.days ? (
         <SectionMessage
           appearance="discovery"
-          title={`${gap.days} days from the NCBI match to the first public notice`}
+          title={`${gap.days} days from the NCBI match to the first outbreak report`}
           actions={[<SectionMessageAction key="go" onClick={() => setAt(matchIndex)}>{`Go to ${longDate(gap.matchDate)}`}</SectionMessageAction>]}
         >
-          <Text>{`NCBI added ${gap.run} (${gap.country}) on ${longDate(gap.matchDate)}, ${plural(gap.snps, 'SNP')} from an index isolate. Cluster Watch would have raised a task that day. The first public notice came on ${longDate(gap.eventDate)}: ${gap.eventLabel}.`}</Text>
+          <Text>{`NCBI added ${gap.run} (${gap.country}) on ${longDate(gap.matchDate)}, ${plural(gap.snps, 'SNP')} from an index isolate. Cluster Watch would have raised a task that day. The first outbreak report followed on ${longDate(gap.eventDate)}: ${gap.eventLabel}.`}</Text>
         </SectionMessage>
       ) : null}
 
@@ -191,7 +191,7 @@ function Replay({ members, n, events, brief }) {
       </Inline>
 
       {s.kind === 'event' ? (
-        <SectionMessage appearance="warning" title={`Public notice, ${longDate(s.date)}`}>
+        <SectionMessage appearance="warning" title={`Outbreak report, ${longDate(s.date)}`}>
           <Text>{s.label}</Text>
         </SectionMessage>
       ) : (
@@ -303,7 +303,7 @@ function Notices({ events, members }) {
   const byDate = (d) => members.filter((m) => m.added && m.added <= d).length;
   return (
     <Stack space="space.050">
-      <Text size="small" weight="medium">Public notices</Text>
+      <Text size="small" weight="medium">Outbreak reports</Text>
       {[...events].sort((a, b) => a.date.localeCompare(b.date)).map((e) => (
         <Inline key={e.date} space="space.100" alignBlock="baseline" shouldWrap>
           <Lozenge appearance="moved">{longDate(e.date)}</Lozenge>

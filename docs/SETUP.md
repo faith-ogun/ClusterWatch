@@ -35,7 +35,7 @@ Loading it again is safe: it reuses the space and the investigation and never ra
 ## 4. What to try
 
 - **The Cluster Watch panel** on the investigation: the cluster, the isolates within 2 SNPs of the index isolates, the countries, and the tasks with owners and due dates.
-- **Replay**: steps through 2026 day by day, showing the tasks Cluster Watch would have raised on each date beside the public notices. The Irish-UK match was in NCBI on 15 Feb; the first EpiPulse report came on 16 Apr, 60 days later.
+- **Replay**: steps through 2026 day by day, showing the tasks Cluster Watch would have raised on each date beside the outbreak reports. The Irish-UK match was in NCBI on 15 Feb; Ireland's first EpiPulse report, which opened the European alert, came on 16 Apr.
 - **Check now**: reads NCBI now and raises tasks for anything new.
 - **Write this week's brief**: rebuilds the Confluence brief.
 - **Ask Rovo**: choose the **Cluster Watch** agent and try "Which investigations has ERR16669653 touched?" or "What changed on the sprouted seeds investigation since 1 August 2026?".

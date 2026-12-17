@@ -95,7 +95,7 @@ export function buildBrief({ issue, watch, cluster, members, start, end, tasks =
       t.due ? (t.due < today ? `${status('Red', 'Overdue')} ${longDate(t.due)}` : longDate(t.due)) : 'None', taskStatus(t)]), [56, 16, 16, 12]));
   }
 
-  if (events.length) sections.push('<h2>Public notices this week</h2>', `<ul>${events.map((e) => `<li>${longDate(e.date)}: ${x(e.label)}</li>`).join('')}</ul>`);
+  if (events.length) sections.push('<h2>Outbreak reports this week</h2>', `<ul>${events.map((e) => `<li>${longDate(e.date)}: ${x(e.label)}</li>`).join('')}</ul>`);
 
   if (added.length) {
     const shown = added.slice(0, 60);
