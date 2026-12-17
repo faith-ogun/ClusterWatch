@@ -1,7 +1,5 @@
 <!-- README open items (clear each line when done, delete the block when empty):
-- Hero GIF: record the Cluster Watch panel on OI-2 (watch, Replay, Check now) and build assets/readme/hero.gif
 - Video link: after filming, before the Devpost submission on 21 Dec
-- Still stand-in: screenshot of the OI-2 panel until the GIF exists
 -->
 
 <p align="center">
@@ -38,6 +36,10 @@
   <img src="https://img.shields.io/badge/NCBI-read_live,_no_copy-1F2940" alt="Cluster data is read live from NCBI Pathogen Detection">
   <img src="https://img.shields.io/badge/patient_data-none-5D6B7A" alt="The app holds no patient data">
   <img src="https://img.shields.io/badge/largest_cluster-622_isolates_in_3.8s-2ea043" alt="A 622 isolate cluster is read and parsed inside Forge in 3.8 seconds">
+</p>
+
+<p align="center">
+  <img src="assets/readme/hero.gif" width="86%" alt="The Cluster Watch panel on an outbreak investigation: the watched cluster and its index isolates, 52 isolates with 49 within two SNPs, the tasks it raised with owners and due dates, then the Replay tab jumping to 15 February 2026, the day an Irish isolate joined a British cluster, sixty days before the first public notice">
 </p>
 
 ---
