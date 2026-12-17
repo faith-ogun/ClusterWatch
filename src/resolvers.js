@@ -8,7 +8,7 @@ import { getPanel, saveWatch } from './panel/data.js';
 import { checkInvestigation } from './watch/check.js';
 import { getSettings, ROLES, saveSettings, tasksOf } from './settings.js';
 import { getBriefState, writeBrief } from './brief/publish.js';
-import { demoBrief, demoCheck, demoInvestigation, demoSpace, getDemoState } from './demo.js';
+import { demoBrief, demoCheck, demoClosed, demoInvestigation, demoLive, demoSpace, getDemoState } from './demo.js';
 
 const SETTINGS_MODULE = 'cluster-watch-settings';
 
@@ -51,10 +51,10 @@ export const handler = makeResolver({
 // the settings being changed from anywhere else.
 export const settingsHandler = makeResolver({
   getSettings: async () => ({ ...(await getSettings()), roleList: ROLES, demo: await getDemoState().catch(() => null) }),
-  // The demo loader's four steps, run one at a time by the page. Only the OI space is used here.
+  // The demo loader's steps, run one at a time by the page. Only the OI space is used here.
   demoStep: async (req) => {
     if (req.context.moduleKey !== SETTINGS_MODULE) return { ok: false, error: 'The demo can only be loaded from the Cluster Watch settings page.' };
-    const steps = { space: demoSpace, investigation: demoInvestigation, check: demoCheck, brief: demoBrief };
+    const steps = { space: demoSpace, investigation: demoInvestigation, check: demoCheck, brief: demoBrief, live: demoLive, closed: demoClosed };
     const step = steps[(req.payload || {}).step];
     if (!step) return { ok: false, error: 'Unknown step.' };
     try {

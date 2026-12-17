@@ -6,8 +6,8 @@
 
 import { writeBrief } from './brief/publish.js';
 import * as rovo from './rovo/actions.js';
-import { demoBrief, demoCheck, demoInvestigation, demoSpace, removeDemo } from './demo.js';
-import { getSettings } from './settings.js';
+import { demoBrief, demoCheck, demoClosed, demoInvestigation, demoLive, demoSpace, removeDemo } from './demo.js';
+import { getSettings, tasksOf } from './settings.js';
 import api, { fetch, route } from '@forge/api';
 import { kvs } from '@forge/kvs';
 import { readClusterArchive } from './ncbi/archive.js';
@@ -142,7 +142,7 @@ export async function webSpike(request) {
     const accountId = (await getSettings()).roles.lead;
     const panelKey = 'ari:cloud:ecosystem::extension/46f13a2b-a586-4722-99d6-b9ce0cdcbccf/609d571c-e01e-4117-9d71-6bcc6853a7bb/static/cluster-watch-panel';
     const out = [];
-    for (const [name, f] of [['space', demoSpace], ['investigation', demoInvestigation], ['check', demoCheck], ['brief', demoBrief]]) {
+    for (const [name, f] of [['space', demoSpace], ['investigation', demoInvestigation], ['check', demoCheck], ['brief', demoBrief], ['live', demoLive], ['closed', demoClosed]]) {
       const t0 = Date.now();
       try { const r = await f({ accountId, spaceKey, panelKey }); out.push({ step: name, ms: Date.now() - t0, ...r }); } catch (e) { out.push({ step: name, ms: Date.now() - t0, error: String(e.message || e) }); break; }
     }
@@ -155,6 +155,7 @@ export async function webSpike(request) {
     for (const k of keys.filter((x) => x.includes('cluster-watch-panel'))) values[k] = await (await api.asApp().requestJira(route`/rest/api/2/issue/${issue}/properties/${encodeURIComponent(k)}`)).json();
     return json({ status: res.status, keys, values });
   }
+  if (action === 'tasks' && q.issue) return json(await tasksOf(q.issue[0]).catch((e) => ({ error: String(e.message || e) })));
   if (action === 'undemo' && q.space) return json(await removeDemo({ spaceKey: q.space[0] }).catch((e) => ({ error: String(e.message || e) })));
   if (action === 'brief' && issue) return json(await writeBrief(issue, { end: q.end ? q.end[0] : undefined }).catch((e) => ({ error: String(e.message || e) })));
   if (action === 'check' && issue) return json(await checkInvestigation(issue).catch((e) => ({ error: String(e.message || e) })));

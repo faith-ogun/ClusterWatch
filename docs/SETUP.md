@@ -21,11 +21,13 @@ The app works without this step; the graph is the long-term memory on top.
 ## 3. Load the demo investigation
 
 1. In Jira, open **Settings** (the cog, top right), then **Apps**, then **Cluster Watch** in the left menu, under Apps. On a new site Jira may first show a "Create space" welcome page: skip it, the demo makes the space.
-2. Press **Load the demo investigation**. It takes about half a minute and shows each step as it finishes:
+2. Press **Load the demo investigation**. It takes about a minute and shows each step as it finishes:
    - the Jira space "Outbreak investigations" (key OI), made if your site has none;
-   - the investigation: the 2026 *Salmonella* Bovismorbificans ST377 outbreak linked to sprouted seeds, watching the real NCBI cluster PDS000253857, assigned to you;
+   - **the investigation**: the 2026 *Salmonella* Bovismorbificans ST377 outbreak linked to sprouted seeds, watching the real NCBI cluster PDS000253857, assigned to you;
    - watching starts on 14 Feb 2026, the day before Irish isolates matched the cluster, and catches up to today, so each change since becomes a task with an owner and a due date;
-   - the Confluence brief for 9 to 15 Feb 2026, the week the Irish isolates joined.
+   - the Confluence brief for 9 to 15 Feb 2026, the week the Irish isolates joined;
+   - **a live investigation**: *Salmonella* Strathcona ST2559, Sicilian tomatoes, cluster PDS000031160. It still gains isolates most weeks, so the tasks it raises are from the last six weeks, whenever you press the button;
+   - **a closed investigation**: *Salmonella* Oranienburg in US sprouts, closed in 2025. Its cluster gained a clinical isolate on 28 Oct 2026, so Cluster Watch raises "decide whether to reopen" on a work item that is already Done.
 3. Press **Open the investigation**.
 
 Loading it again is safe: it reuses the space and the investigation and never raises the same task twice.

@@ -14,9 +14,11 @@ const card = xcss({ backgroundColor: 'color.background.neutral.subtle', borderCo
 // The demo loader: four steps run one after another, each shown as it finishes.
 const STEPS = [
   { key: 'space', label: 'Jira space "Outbreak investigations" (OI)' },
-  { key: 'investigation', label: 'The investigation, watching NCBI cluster PDS000253857' },
+  { key: 'investigation', label: 'Sprouted seeds 2026, watching NCBI cluster PDS000253857' },
   { key: 'check', label: 'Changes since 14 Feb 2026 raised as tasks' },
   { key: 'brief', label: 'Confluence brief for 9 to 15 Feb 2026, the week Irish isolates joined' },
+  { key: 'live', label: 'Sicilian tomatoes, a cluster still growing today' },
+  { key: 'closed', label: 'US sprouts 2025, a closed investigation whose cluster grew again' },
 ];
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const longDate = (iso) => { const [y, m, d] = iso.slice(0, 10).split('-').map(Number); return `${d} ${MONTHS[m - 1]} ${y}`; };
@@ -24,6 +26,7 @@ const longDate = (iso) => { const [y, m, d] = iso.slice(0, 10).split('-').map(Nu
 function stepDetail(step, r) {
   if (!r) return null;
   if (!r.ok) return step === 'brief' ? `${r.error} The weekly brief needs Confluence on this site; everything else works without it.` : r.error;
+  if (r.skipped && (step === 'check' || step === 'live' || step === 'closed')) return `Already loaded: ${r.tasks.length} tasks (${r.tasks.join(', ')}).`;
   if (step === 'space') return r.created ? `Made the space ${r.key}.` : `Using ${r.key}, already on this site.`;
   if (step === 'investigation') return `${r.key}${r.owners && r.owners !== 'kept' ? `, assigned to ${r.owners}, who owns every kind of task for now (change it below)` : ''}.`;
   if (step === 'check') {
@@ -32,6 +35,17 @@ function stepDetail(step, r) {
     return `${r.added} isolates added to the cluster since 14 Feb 2026, raised as tasks ${r.tasks.join(', ')}.${graph}`;
   }
   if (step === 'brief') return `Written: ${r.title}.`;
+  if (step === 'live') {
+    if (r.skipped) return `Already loaded: ${r.tasks.length} tasks (${r.tasks.join(', ')}).`;
+    if (!r.added) return `${r.key}, watching ${r.version} from ${longDate(r.from)}: nothing has joined this cluster since then. The hourly check raises a task as soon as something does.`;
+    return `${r.key}, watching ${r.version} from ${longDate(r.from)}: ${r.added} isolate${r.added === 1 ? '' : 's'} joined since${r.tasks.length ? `, raised as tasks ${r.tasks.join(', ')}` : ', none of them close enough to the index isolates to raise a task'}.`;
+  }
+  if (step === 'closed') {
+    if (r.skipped) return `Already loaded: ${r.tasks.length} tasks (${r.tasks.join(', ')}).`;
+    const shut = r.closedAs ? `${r.key} is closed (${r.closedAs}), and ` : `${r.key}: `;
+    if (!r.added) return `${shut}nothing has joined its cluster since ${longDate(r.from)}.`;
+    return `${shut}${r.added} isolate${r.added === 1 ? '' : 's'} joined its cluster afterwards${r.tasks.length ? `, raising ${r.tasks.join(', ')}` : ''}.`;
+  }
   return null;
 }
 
@@ -79,7 +93,7 @@ function Demo({ initial, onLoaded }) {
     <Box xcss={card}>
       <Stack space="space.200">
         <Heading size="small">Try it on a real outbreak</Heading>
-        <Text>Loads the 2026 Salmonella Bovismorbificans ST377 outbreak linked to sprouted seeds, with its real NCBI cluster. Cluster Watch starts watching the cluster as it stood on 14 Feb 2026, the day before Irish isolates matched it, then catches up to today: each change since becomes a task with an owner and a due date. It also writes the Confluence brief for the week the Irish isolates joined. It takes about half a minute.</Text>
+        <Text>Loads three real outbreaks and their real NCBI clusters. The 2026 Salmonella Bovismorbificans outbreak from sprouted seeds is watched as it stood on 14 Feb 2026, the day before Irish isolates matched it, then caught up to today: each change since becomes a task with an owner and a due date, and the Confluence brief for that week is written. Beside it: the Sicilian tomato cluster, which still gains isolates most weeks, and a US sprouts investigation that was closed in 2025 and whose cluster grew again a year later. It takes about a minute.</Text>
         {!started && initial && initial.key ? <Text>{`Loaded on ${longDate(initial.at)}: ${initial.key}. Loading it again is safe; it never raises the same tasks twice.`}</Text> : null}
         <Inline space="space.150" alignBlock="center">
           <Button appearance="primary" onClick={run} isDisabled={running}>{running ? 'Loading' : 'Load the demo investigation'}</Button>
@@ -94,7 +108,7 @@ function Demo({ initial, onLoaded }) {
               ...(brief ? [<SectionMessageAction key="brief" onClick={() => router.open(brief.url)}>Open the brief</SectionMessageAction>] : []),
             ]}
           >
-            <Text>{`On ${key}, the Cluster Watch panel shows the cluster, its tasks and the Replay tab, which steps through 2026 day by day. Then open Ask Rovo, choose the Cluster Watch agent and try one of its suggested questions.`}</Text>
+            <Text>{`On ${key}, the Cluster Watch panel shows the cluster, its tasks and the Replay tab, which steps through 2026 day by day. The space also holds a cluster that is still growing and a closed investigation that grew again. Then open Ask Rovo, choose the Cluster Watch agent and try one of its suggested questions.`}</Text>
           </SectionMessage>
         ) : null}
       </Stack>

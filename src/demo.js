@@ -1,27 +1,30 @@
-// The judges' path: one button on the settings page loads a real 2026 outbreak as a Jira
-// investigation. The page runs four steps one after another, each well inside the 25-second
+// The judges' path: one button on the settings page loads three real outbreaks as Jira
+// investigations. The page runs the steps one after another, each well inside the 25-second
 // limit on a resolver call, and shows each as it finishes:
 //   1. the Jira space "Outbreak investigations" (key OI), made if the site has none;
 //   2. the investigation and its watch on NCBI cluster PDS000253857, owned by whoever pressed the button;
 //   3. watching rewound to 14 Feb 2026, the day before the Irish isolates matched the UK cluster,
 //      then one check, so every change since becomes a task, as the hourly check would have raised it;
-//   4. the Confluence brief for the week the Irish isolates joined (9 to 15 Feb 2026).
-// Safe to press again: it reuses the space and the investigation, and never raises tasks twice.
+//   4. the Confluence brief for the week the Irish isolates joined (9 to 15 Feb 2026);
+//   5. a live investigation (Sicilian tomatoes) rewound three weeks, so its tasks are this month's;
+//   6. a closed investigation (US sprouts) whose cluster grew again a year later, which raises
+//      "decide whether to reopen" on a work item that is already Done.
+// Safe to press again: it reuses the space and the investigations, and never raises tasks twice.
 
 import api, { route } from '@forge/api';
 import { kvs } from '@forge/kvs';
-import { DEMO, seedInvestigation } from './setup.js';
+import { DEMO, DEMOS, closeInvestigation, demoById, seedInvestigation, watchFrom } from './setup.js';
 import { getWatch, historyKey, loadCluster, seenKey, setBaseline, watchKey } from './panel/data.js';
 import { checkInvestigation } from './watch/check.js';
 import { getSettings, ROLES, saveSettings, tasksOf } from './settings.js';
 import { writeBrief } from './brief/publish.js';
 
 export const DEMO_SPACE = { key: 'OI', name: 'Outbreak investigations' };
-export const WATCH_FROM = '2026-02-14';
+export const WATCH_FROM = DEMO.from;
 export const BRIEF_WEEK_END = '2026-02-15';
 const SPACE_KEY_RE = /^[A-Z][A-Z0-9]{1,9}$/;
 const stateKey = (spaceKey) => `demo:${spaceKey}`;
-const markerOf = (spaceKey) => `seed:${spaceKey}:${DEMO.pds}`;
+const markerOf = (spaceKey, demo = DEMO) => `seed:${spaceKey}:${demo.pds}`;
 const JSON_HEADERS = { 'Content-Type': 'application/json', Accept: 'application/json' };
 
 function spaceKeyOf(input) {
@@ -93,7 +96,7 @@ export async function demoSpace({ accountId, spaceKey }) {
 // if nobody owns any kind of task yet, they own every kind for now (the settings below change it).
 export async function demoInvestigation({ accountId, spaceKey, panelKey }) {
   const space = spaceKeyOf(spaceKey);
-  const { key, watch } = await seedInvestigation(space);
+  const { key, watch } = await seedInvestigation(space, DEMO);
   if (watch && watch.ok === false) throw new Error(watch.error);
   const panel = panelKey ? await openPanel(key, panelKey) : null;
   let owners = 'kept';
@@ -124,24 +127,31 @@ async function openPanel(issueKey, panelKey) {
   return res.ok ? 'open' : `HTTP ${res.status}`;
 }
 
-// 3. Watching rewound to 14 Feb 2026, then one check. Skipped if the investigation already has
+// Rewinds an investigation to the day its case starts and runs one check, so the changes since
+// become tasks exactly as the hourly check would have raised them. Skipped if it already has
 // Cluster Watch tasks, so pressing the button twice never raises the same tasks twice.
+async function rewindAndCheck(issueKey, demo) {
+  const existing = await tasksOf(issueKey);
+  if (existing.length) return { key: issueKey, skipped: true, tasks: existing.map((t) => t.key) };
+  const watch = await getWatch(issueKey);
+  const from = watchFrom(demo);
+  await kvs.delete(historyKey(issueKey));
+  const baseline = await setBaseline(issueKey, await loadCluster(watch.pds), { asOf: from });
+  const r = await checkInvestigation(issueKey);
+  return {
+    key: issueKey, from, before: baseline.members, added: r.added, version: r.version,
+    tasks: (r.raised || []).map((t) => t.key), graph: !!(r.graph && r.graph.ok),
+  };
+}
+
+// 3. The hero case: watching rewound to 14 Feb 2026, then one check.
 export async function demoCheck({ spaceKey }) {
   const space = spaceKeyOf(spaceKey);
   const key = await kvs.get(markerOf(space));
   if (!key) throw new Error('Load the investigation first.');
-  const existing = await tasksOf(key);
-  if (existing.length) {
-    await saveState(space, { tasks: existing.map((t) => t.key) });
-    return { key, skipped: true, tasks: existing.map((t) => t.key) };
-  }
-  const watch = await getWatch(key);
-  await kvs.delete(historyKey(key));
-  const baseline = await setBaseline(key, await loadCluster(watch.pds), { asOf: WATCH_FROM });
-  const r = await checkInvestigation(key);
-  const tasks = (r.raised || []).map((t) => t.key);
-  await saveState(space, { tasks });
-  return { key, from: WATCH_FROM, before: baseline.members, added: r.added, version: r.version, tasks, graph: !!(r.graph && r.graph.ok) };
+  const out = await rewindAndCheck(key, DEMO);
+  await saveState(space, { tasks: out.tasks });
+  return out;
 }
 
 // 4. The brief for the week the Irish isolates joined. Needs Confluence on the site.
@@ -154,25 +164,44 @@ export async function demoBrief({ spaceKey }) {
   return { key, title: b.title, url: b.url, added: b.summary.added, newCountries: b.summary.newCountries };
 }
 
+// 5 and 6. The other two investigations: one still growing, one closed and grown again.
+// Each is seeded, its panel opened, closed first where the case calls for it, then checked.
+async function loadCase(id, { accountId, spaceKey, panelKey }) {
+  const demo = demoById(id);
+  const space = spaceKeyOf(spaceKey);
+  const { key, watch } = await seedInvestigation(space, demo);
+  if (watch && watch.ok === false) throw new Error(watch.error);
+  if (panelKey) await openPanel(key, panelKey);
+  if (accountId) await api.asApp().requestJira(route`/rest/api/3/issue/${key}/assignee`, { method: 'PUT', headers: JSON_HEADERS, body: JSON.stringify({ accountId }) });
+  const closedAs = demo.close ? await closeInvestigation(key) : null;
+  const out = { ...(await rewindAndCheck(key, demo)), pds: demo.pds, closedAs, indexRuns: (watch && watch.watch && watch.watch.indexRuns) || [] };
+  await saveState(space, { [id]: { key, tasks: out.tasks, pds: demo.pds } });
+  return out;
+}
+
+export const demoLive = (args) => loadCase('live', args);
+export const demoClosed = (args) => loadCase('closed', args);
+
 // For tests on Faith's site only (web trigger): removes a test space's demo, its brief pages (to the
 // Confluence trash) and its stored state. The Jira space itself is trashed by hand.
 export async function removeDemo({ spaceKey }) {
   const space = spaceKeyOf(spaceKey);
   if (space === DEMO_SPACE.key) throw new Error('The OI demo is kept; remove only test spaces.');
-  const key = await kvs.get(markerOf(space));
-  const out = { space, key };
-  if (key) {
+  const out = { space, keys: [], pages: [] };
+  for (const demo of DEMOS) {
+    const key = await kvs.get(markerOf(space, demo));
+    if (!key) continue;
+    out.keys.push(key);
     const brief = await kvs.get(`brief:${key}`);
     const pageId = brief && brief.last && (/\/pages\/(\d+)/.exec(brief.last.url) || [])[1];
     const parentId = await kvs.get(`briefParent:${key}`);
-    out.pages = [];
     for (const id of [pageId, parentId].filter(Boolean)) {
       const r = await api.asApp().requestConfluence(route`/wiki/api/v2/pages/${id}`, { method: 'DELETE' });
       out.pages.push({ id, status: r.status });
     }
-    for (const k of [watchKey(key), seenKey(key), historyKey(key), `open:${key}:growth`, `open:${key}:metadata`, `brief:${key}`, `briefParent:${key}`, markerOf(space)]) await kvs.delete(k);
+    for (const k of [watchKey(key), seenKey(key), historyKey(key), `open:${key}:growth`, `open:${key}:metadata`, `open:${key}:reopened`, `brief:${key}`, `briefParent:${key}`, markerOf(space, demo)]) await kvs.delete(k);
   }
   await kvs.delete(stateKey(space));
-  out.space = `${space} is left in Jira: move it to the trash from its space settings (the app holds no delete permission).`;
+  out.note = `${space} is left in Jira: move it to the trash from its space settings (the app holds no delete permission).`;
   return out;
 }
