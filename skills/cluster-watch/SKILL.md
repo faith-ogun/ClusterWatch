@@ -1,6 +1,6 @@
 ---
 name: cluster-watch
-description: Work an outbreak investigation with Cluster Watch, which ties NCBI Pathogen Detection SNP clusters to Jira investigations. Use when someone asks what clusters their team is watching or what is overdue, what changed on an investigation since a date, which investigations an isolate has touched (a run, BioSample or PDT accession), for the weekly Confluence brief, to check NCBI now, or to prepare a Cluster Watch task for its owner. Says which Cluster Watch tool answers each question, how to read what it returns, and how to draft for a task without naming an isolate the task does not list.
+description: Work an outbreak investigation with Cluster Watch, which ties NCBI Pathogen Detection SNP clusters to Jira investigations. Use when someone asks what clusters their team is watching or what is overdue, what changed on an investigation since a date, which investigations an isolate has touched (a run, BioSample or PDT accession), for the weekly Confluence brief, to check NCBI now, or to prepare a Cluster Watch task for its owner. Says which Cluster Watch tool answers each question, how to read what it returns, and how to draft for a task naming only its own isolates and the investigation's index isolates.
 compatibility: Needs the Cluster Watch Forge app on the Atlassian site, used through its Rovo agent or its MCP tools (the app's rovo:mcp server).
 license: MIT
 ---
@@ -54,12 +54,12 @@ Cluster Watch raises a task for each kind of change: isolates from a new country
 
 1. Call prepare-task with the task key. If `task.draftAlreadyPosted` is true, say a draft is already on the task and ask whether to write a new one.
 2. Write the draft that `draftToWrite` describes, from the returned facts only: the isolates (run, country, source, collection date, date added to NCBI, SNPs to the nearest index isolate, submitting centre), the cluster accession and its link, the investigation, and the EpiPulse event code if `investigation.events` gives one.
-   - Name only the run accessions in `isolates`: they are the runs the task lists, and post-draft refuses any other, the index isolates' accessions included. Give a distance as "1 SNP from the nearest index isolate" without naming that isolate. Copy each accession exactly from the result; a swapped digit is the most common mistake.
+   - Name only the run accessions in `isolates` (the runs the task lists) and the investigation's index isolates (`cluster.indexIsolates`, and each isolate's `nearestIndex`). post-draft refuses any other. Copy each accession exactly from the result; a swapped digit is the most common mistake.
    - Plain text: no Markdown, no backticks or bold, links written out in full, a blank line between paragraphs.
    - Short, polite and factual, in British English, signed with the owner's role (`task.ownerRole`).
    - No patient details. Where a field says "missing" or "not stated", say so.
 3. Say what you are about to post and get the person's confirmation. Rovo asks them itself before post-draft runs.
-4. Call post-draft with the task key and the draft. It refuses a draft that names a run accession the task does not list, and its error names the stray accession and the runs the task does list. Correct the draft from that list and post again; never drop an accession the draft needs just to pass the check.
+4. Call post-draft with the task key and the draft. It refuses a draft that names a run accession other than the task's runs and the index isolates, and its error names the stray accession and the runs it accepts. Correct the draft from that list and post again; never drop an accession the draft needs just to pass the check.
 5. Finish with one or two sentences telling the owner what to check before sending, such as the recipient and each accession. The owner sends it; you do not.
 
 ## How to answer

@@ -333,16 +333,22 @@ export async function postDraft(payload = {}, context = {}) {
   // Plain text only: models sometimes wrap links in Markdown backticks or bold, which Jira would show literally.
   const draft = String(payload.draft || '').replace(/`/g, '').replace(/\*\*/g, '').trim().slice(0, 8000);
   if (!draft) return { error: 'There is no draft to post.' };
-  const res = await api.asApp().requestJira(route`/rest/api/3/issue/${key}?fields=labels,description`);
+  const res = await api.asApp().requestJira(route`/rest/api/3/issue/${key}?fields=labels,description,parent`);
   if (!res.ok) return { error: `Jira did not return ${key}.` };
-  const { labels = [], description } = (await res.json()).fields;
+  const { labels = [], description, parent } = (await res.json()).fields;
   if (!labels.includes('cluster-watch')) return { error: `${key} is not a task Cluster Watch raised.` };
   // The model copies accessions and can swap digits (seen 18 Dec: ERR17360352 for ERR17360532), so a
-  // draft naming a run the task does not list is refused and goes back to the agent to correct.
+  // draft naming a run the task does not list is refused and goes back to the agent to correct. The
+  // investigation's index isolates may be named too: prepare-task gives each isolate's nearest one.
   const runsOf = (t) => [...new Set(String(t).match(/\b[SED]RR\d{5,}\b/g) || [])];
   const listed = runsOf(JSON.stringify(description || ''));
-  const unknown = runsOf(draft).filter((r) => !listed.includes(r));
-  if (unknown.length) return { error: `The draft names ${unknown.join(', ')}, which ${key} does not list. The task lists ${listed.join(', ') || 'no runs'}. Correct the draft from those and post it again.` };
+  const watch = parent ? await getWatch(parent.key) : null;
+  const indexRuns = (watch && watch.indexRuns) || [];
+  const unknown = runsOf(draft).filter((r) => !listed.includes(r) && !indexRuns.includes(r));
+  if (unknown.length) {
+    const index = indexRuns.length ? `, and its investigation's index isolates are ${indexRuns.join(', ')}` : '';
+    return { error: `The draft names ${unknown.join(', ')}, which ${key} does not list. The task lists ${listed.join(', ') || 'no runs'}${index}. Correct the draft from those and post it again.` };
+  }
   const body = {
     type: 'doc', version: 1,
     content: [
