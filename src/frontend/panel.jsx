@@ -258,11 +258,12 @@ function memberships(entries) {
   });
 }
 
+// Short labels: the panel is often narrow (Jira's Quickstart sits beside it on a new site).
 function sourceOf(e, copy, connected) {
-  if (e.asOf) return ['moved', 'Rebuilt from NCBI dates'];
-  if (copy && copy.found) return ['success', 'Saved in the Teamwork Graph'];
-  if (!connected) return ['default', 'Cluster Watch record only'];
-  return copy && copy.error ? ['default', 'The graph did not answer'] : ['inprogress', 'Not in the graph yet'];
+  if (e.asOf) return ['moved', 'Rebuilt'];
+  if (copy && copy.found) return ['success', 'Saved in graph'];
+  if (!connected) return ['default', 'App record'];
+  return copy && copy.error ? ['default', 'No answer'] : ['inprogress', 'Not in graph yet'];
 }
 
 // The Memory tab: every version this investigation has seen, as recorded when it saw it, with
@@ -304,10 +305,10 @@ function Memory() {
 
   return (
     <Stack space="space.200">
-      <Text>Each version of the cluster this investigation has seen, recorded when Cluster Watch saw it. Saved versions are read back from the Teamwork Graph, which keeps them after NCBI drops a version at 30 days. A starting point rewound to an earlier date is rebuilt from NCBI's dates, as on the Replay tab, and is marked so.</Text>
+      <Text>Each version of the cluster this investigation has seen, recorded when Cluster Watch saw it. "Saved in graph": read back from the Teamwork Graph, which keeps it after NCBI drops the version at 30 days. "Rebuilt": a starting point rewound to an earlier date, rebuilt from NCBI's dates as on the Replay tab, not a saved copy.</Text>
       {!connected ? <SectionMessage appearance="information" title="The Teamwork Graph is not connected"><Text>This is Cluster Watch's own record. An admin connects "NCBI Pathogen Detection" in Atlassian Administration, Connected apps, and each version is then saved there and read back here.</Text></SectionMessage> : null}
       <DynamicTable
-        head={{ cells: [{ key: 'seen', content: 'Seen' }, { key: 'version', content: 'Cluster version' }, { key: 'size', content: 'Isolates' }, { key: 'change', content: 'Change' }, { key: 'tasks', content: 'Tasks' }, { key: 'source', content: 'Where it comes from' }] }}
+        head={{ cells: [{ key: 'seen', content: 'Seen' }, { key: 'version', content: 'Cluster version' }, { key: 'size', content: 'Isolates' }, { key: 'change', content: 'Change' }, { key: 'tasks', content: 'Tasks' }, { key: 'source', content: 'Source' }] }}
         rows={entries.map((e, i) => ({ e, i })).reverse().map(({ e, i }) => {
           const src = sourceOf(e, copies[e.version], connected);
           return {
@@ -317,7 +318,7 @@ function Memory() {
               { key: 'version', content: e.asOf ? `${e.version} as of ${longDate(e.asOf)}` : <Link href={browserUrl(e.version)} openNewTab>{e.version}</Link> },
               { key: 'size', content: String(sets[i].size) },
               { key: 'change', content: e.kind === 'baseline' ? 'starting point' : e.kind === 'seen' ? 'as last checked' : `+${e.added.length}${e.removed.length ? `, ${e.removed.length} left` : ''}` },
-              { key: 'tasks', content: e.tasks.length ? e.tasks.join(', ') : 'none' },
+              { key: 'tasks', content: e.tasks.length > 2 ? `${e.tasks.length} tasks` : e.tasks.join(', ') || 'none' },
               { key: 'source', content: <Lozenge appearance={src[0]}>{src[1]}</Lozenge> },
             ],
           };

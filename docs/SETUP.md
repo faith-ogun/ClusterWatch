@@ -5,7 +5,7 @@ About two minutes on an Atlassian Cloud site with Jira. Confluence (for the week
 ## 1. Install
 
 1. Open the [installation link](https://developer.atlassian.com/console/install/46f13a2b-a586-4722-99d6-b9ce0cdcbccf?signature=AYABeIpTnfpdfy4LG%2BdTuVsnHHIAAAADAAdhd3Mta21zAEthcm46YXdzOmttczp1cy13ZXN0LTI6NzA5NTg3ODM1MjQzOmtleS83MDVlZDY3MC1mNTdjLTQxYjUtOWY5Yi1lM2YyZGNjMTQ2ZTcAuAECAQB4CxqLTo9l4lqXuFjNim1xJM%2Bp%2F3TVP9xHS2BrU5DRRucBIGvG8Ju66eNEjfXFp1hCGQAAAH4wfAYJKoZIhvcNAQcGoG8wbQIBADBoBgkqhkiG9w0BBwEwHgYJYIZIAWUDBAEuMBEEDIPvphydeSurwu4iewIBEIA7Bp9QqCzX4vUOxH1WMTdjzlZHkL%2FGtoLfzINOT%2FkpYu8jHGGYXWZXKxReJSasbdylAOTNgIfGRgHlL8EAB2F3cy1rbXMAS2Fybjphd3M6a21zOmV1LXdlc3QtMTo3MDk1ODc4MzUyNDM6a2V5LzQ2MzBjZTZiLTAwYzMtNGRlMi04NzdiLTYyN2UyMDYwZTVjYwC4AQICAHi9bVMAkme4qVQX1fQHo6ePw3H40A7cGfz7yrmSfBWMXgF7%2FYwzhdhkGt%2Fze2L2e2MCAAAAfjB8BgkqhkiG9w0BBwagbzBtAgEAMGgGCSqGSIb3DQEHATAeBglghkgBZQMEAS4wEQQMvCO5geVOoRlOi%2FbWAgEQgDuAkhQVi%2BYmT%2BidGobPz8O5UF%2FiUTvl35l1ZEC%2BH7lFuQtoHNphw9SrrM4G0w7DjNO6sOWcZK6v%2FXexggAHYXdzLWttcwBLYXJuOmF3czprbXM6dXMtZWFzdC0xOjcwOTU4NzgzNTI0MzprZXkvNmMxMjBiYTAtNGNkNS00OTg1LWI4MmUtNDBhMDQ5NTJjYzU3ALgBAgIAeDYASx0XCjkny4iLV6vz%2BKtEGSGT6kdt0QRpkn6D%2FlVEAfeTz84xgm0C67rmz8o1Wz8AAAB%2BMHwGCSqGSIb3DQEHBqBvMG0CAQAwaAYJKoZIhvcNAQcBMB4GCWCGSAFlAwQBLjARBAwgMCWxaYP6NjUrUccCARCAOxiCMhPcv3gX0ZUd1Sz19vA%2By%2BwgeGBhwp4SungM1tbpqff1a%2FFOz7UfsUfCPSjOhaJgiatvoOXI3hdFAgAAAAAMAAAQAAAAAAAAAAAAAAAAANE7VRuigzP4q07YYFt8B%2BX%2F%2F%2F%2F%2FAAAAAQAAAAAAAAAAAAAAAQAAADITar11mdahYlLEhAi0SgESMZdnJJSIyD0xEVxqx7uk9g%2FNSjIJdnEtVzVpT4hTGYAcdBM8ESNY5NmGTkSlm62tnH4%3D&product=jira&product=confluence).
-2. Choose your site and press **Install**. The link installs Cluster Watch on Jira and connects Confluence, where the weekly brief is written.
+2. Choose your site, tick **Confluence** (it is unticked by default; the weekly brief is written there), and press **Install**.
 
 ## 2. Connect the Teamwork Graph connector (optional)
 
@@ -14,13 +14,13 @@ Cluster Watch writes every version of a watched NCBI cluster into the Teamwork G
 1. Open [Atlassian Administration](https://admin.atlassian.com). In the left menu, under **Apps**, choose **Sites**, then your site.
 2. Choose **Connected apps**, then **Cluster Watch**, then the **Connections** tab.
 3. Under **Teamwork Graph connectors**, press **Connect** beside "NCBI Pathogen Detection by Independent developer".
-4. Type a connector name, for example `NCBI clusters`, and press **Install**. The notice that ingested data is visible to every user is expected: the connector only copies public NCBI cluster data.
+4. Keep the connector name it suggests and press **Install**. The notice that ingested data is visible to every user is expected: the connector only copies public NCBI cluster data.
 
 The app works without this step; the graph is the long-term memory on top. You can connect it before or after loading the demo: on connecting, Cluster Watch publishes everything it already watches, and finishes large clusters every five minutes until the graph has accepted every isolate. **Settings, Cluster Watch, Teamwork Graph** shows how many isolates the graph has accepted for each cluster, and **Sync to Teamwork Graph** publishes what is left straight away.
 
 ## 3. Load the demo investigation
 
-1. In Jira, open **Settings** (the cog, top right), then **Marketplace apps** under Jira admin settings, then **Cluster Watch** in the left menu, under Apps. On a new site Jira may first show a "Create space" welcome page: skip it, the demo makes the space.
+1. In Jira, open **Settings** (the cog, top right), then **Marketplace apps** under Jira admin settings, then **Cluster Watch** in the left menu, under Apps. On a new site Jira may first ask you to pick a template for your first space, with no menu: skip it by opening `https://<your-site>.atlassian.net/plugins/servlet/upm` (Marketplace apps) and choosing **Cluster Watch** in the left menu. The demo makes the space.
 2. Press **Load the demo investigation**. It takes about a minute and shows each step as it finishes:
    - the Jira space "Outbreak investigations" (key OI), made if your site has none;
    - **the investigation**: the 2026 *Salmonella* Bovismorbificans ST377 outbreak linked to sprouted seeds, watching the real NCBI cluster PDS000253857, assigned to you;

@@ -40,13 +40,13 @@ function stepDetail(step, r) {
   if (step === 'check') return `${r.added} isolates added to the cluster since 14 Feb 2026, raised as tasks ${r.tasks.join(', ')}. ${graphLine(r.graph)}`;
   if (step === 'brief') return `Written: ${r.title}.`;
   if (step === 'live') {
-    if (!r.added) return `${r.key}, watching ${r.version} from ${longDate(r.from)}: nothing has joined this cluster since then. The hourly check raises a task as soon as something does.`;
-    return `${r.key}, watching ${r.version} from ${longDate(r.from)}: ${r.added} isolate${r.added === 1 ? '' : 's'} joined since${r.tasks.length ? `, raised as tasks ${r.tasks.join(', ')}` : ', none of them close enough to the index isolates to raise a task'}.`;
+    if (!r.added) return `${r.key}, watching ${r.version} from ${longDate(r.from)}: nothing has joined this cluster since then. The hourly check raises a task as soon as something does. ${graphLine(r.graph)}`;
+    return `${r.key}, watching ${r.version} from ${longDate(r.from)}: ${r.added} isolate${r.added === 1 ? '' : 's'} joined since${r.tasks.length ? `, raised as tasks ${r.tasks.join(', ')}` : ', none of them close enough to the index isolates to raise a task'}. ${graphLine(r.graph)}`;
   }
   if (step === 'closed') {
     const shut = r.closedAs ? `${r.key} is closed (${r.closedAs}), and ` : `${r.key}: `;
-    if (!r.added) return `${shut}nothing has joined its cluster since ${longDate(r.from)}.`;
-    return `${shut}${r.added} isolate${r.added === 1 ? '' : 's'} joined its cluster afterwards${r.tasks.length ? `, raising ${r.tasks.join(', ')}` : ''}.`;
+    if (!r.added) return `${shut}nothing has joined its cluster since ${longDate(r.from)}. ${graphLine(r.graph)}`;
+    return `${shut}${r.added} isolate${r.added === 1 ? '' : 's'} joined its cluster afterwards${r.tasks.length ? `, raising ${r.tasks.join(', ')}` : ''}. ${graphLine(r.graph)}`;
   }
   return null;
 }
