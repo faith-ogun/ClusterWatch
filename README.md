@@ -14,8 +14,8 @@
 <p align="center">
   Public health teams already get told when a pathogen cluster grows. Cluster Watch turns<br>
   that alert into <b>tracked work</b>: one Jira work item per investigation, a task with an<br>
-  <b>owner and a due date</b> for every change, a weekly Confluence brief, and <b>every version<br>
-  of the cluster kept</b> after NCBI stops publishing it. The alerts already exist. The memory does not.
+  <b>owner and a due date</b> for each change that needs one, a weekly Confluence brief, and<br>
+  <b>every version it has seen kept</b> after NCBI prunes it. The alerts already exist. The memory does not.
 </p>
 
 <p align="center">
@@ -46,40 +46,53 @@
 
 ## The problem
 
-A cluster of *Salmonella* genomes is the earliest honest sign that scattered illnesses are one
-outbreak. NCBI Pathogen Detection recomputes those clusters every few days from sequences sent in
-by labs around the world, and anyone can watch them. In this year's alfalfa sprouts outbreak, a
-sample from Ireland joined a cluster of British samples at 0 SNPs on **15 February 2026**, in a
-public NCBI file. Ireland reported its first three cases to EpiPulse, Europe's outbreak platform,
-on **16 April**, and that report opened the European alert.
+A cluster of bacterial genomes is the earliest honest sign that scattered illnesses are one
+outbreak. NCBI Pathogen Detection recomputes those clusters most days from sequences sent in by
+labs around the world, and anyone can watch them. In this year's alfalfa sprouts outbreak, NCBI
+first recorded an Irish isolate on **15 February 2026**; in the cluster's tree it sits at zero SNPs
+from the British isolates this investigation reasons from. The daily releases of that week are no
+longer published, so the earliest kept snapshot that shows it in the cluster is the one from
+**1 March**. Ireland reported its first three cases to EpiPulse, Europe's outbreak platform, on
+**16 April**, and that report opened the European alert: 46 days after the kept snapshot, 60 after
+NCBI's own record of the isolate.
+
+A distance of zero SNPs is a reason to investigate, not proof of a shared source. NCBI measures it
+along the cluster's tree, over the SNP positions that pass its filters, so two isolates at zero can
+still differ elsewhere in their genomes; the outbreak was confirmed with epidemiology and
+traceability as well.
 
 The alerts already exist, as an NCBI saved search, a UKHSA table, an EpiPulse email. What does not
 exist is anywhere for an alert to land. An email tells you a cluster grew; it does not say who
 rings the Dutch focal point, when the lab was last chased for a missing collection date, or what the
-cluster looked like last month. NCBI keeps a cluster version for about thirty days and then replaces
-it, so the record an investigation was working from is gone by the time anyone asks. Cluster Watch
-is built so that a match like the one on 15 February becomes a task, with an owner and a due date,
-the day it appears.
+cluster looked like last month. NCBI keeps one snapshot a day for 30 days, then one a week for six
+months, one a month for six months and one a year, so the exact version an investigation was
+working from is usually gone by the time anyone asks. Cluster Watch is built so that a match like
+the Irish one becomes a task, with an owner and a due date, in the hour NCBI publishes it.
 
 Teams answer this with spreadsheets and inboxes, and the answer does not survive a handover.
 
 ## How it works, in four steps
 
 1. **Watch a cluster from the investigation.** One Jira work item is one investigation. The panel
-   takes an NCBI cluster accession, your own index isolates (the first cases you are reasoning
-   from) and a SNP threshold, checks all three against NCBI before saving, and starts watching.
-2. **Every change becomes work.** An hourly check compares the cluster with what the investigation
-   has already been told. A new country, a first food or environmental isolate, growth within your
-   threshold, a record with no collection date, a closed investigation whose cluster moved again:
-   each becomes a subtask with the right owner by role, a due date in working days, and the
-   isolates listed. Jira's own reminders then chase the work.
+   takes an organism group, an NCBI cluster accession, your own index isolates (the first cases you
+   are reasoning from) and a SNP threshold, checks them against NCBI before saving, and starts
+   watching.
+2. **A change that needs a decision becomes work.** An hourly check walks every NCBI release
+   published since the one this investigation last saw, as far back as NCBI still keeps them, and
+   compares the cluster with what the investigation has already been told. Five kinds of change
+   raise a subtask with the right owner by role, a due date in working days and the isolates
+   listed: a new country, a first food or environmental isolate, growth within your threshold, a
+   record with no collection date, and a closed investigation whose cluster moved again. One change
+   can raise several tasks or none, and while a growth or missing-date task is still open, later
+   isolates of that kind are added to it as comments rather than raising another. Jira's own
+   reminders then chase the work.
 3. **The brief writes itself.** Each week a Confluence page is rebuilt from the differences since
    the last one: new isolates by country and source, the cluster total, the decisions still open.
-4. **The memory outlives NCBI.** Every version of a watched cluster, and every isolate in it, is
+4. **The memory outlives NCBI.** Every version Cluster Watch has read, and every isolate in it, is
    written into the Teamwork Graph and linked to the investigations watching it. The panel's Memory
    tab reads each saved version back from the graph and compares any two. Searching a run
    accession in Rovo finds the isolate, the investigation and the brief, long after NCBI has
-   retired that version.
+   pruned that version.
 
 ## What a judge sees on their own site
 
@@ -88,7 +101,7 @@ in about a minute.
 
 | Investigation | What it shows |
 |---|---|
-| *Salmonella* Bovismorbificans ST377, sprouted seeds | Watching starts on 14 February 2026, the day before the Irish isolates matched, then catches up: 48 isolates and six tasks, and a Replay tab that steps through the year day by day with the sixty-day gap marked |
+| *Salmonella* Bovismorbificans ST377, sprouted seeds | Watching starts on 14 February 2026, the day before NCBI's record of the Irish isolate, then catches up: 48 isolates and six tasks, and a Replay tab that reconstructs the year day by day from NCBI's own dates, with the gap to the first outbreak report marked |
 | *Salmonella* Strathcona ST2559, Sicilian tomatoes | A cluster that still grows most weeks. Watching starts six weeks before the button is pressed, so the tasks are that month's: on 17 December it raised a first isolate from Canada, three isolates within five SNPs, and a record with no collection date |
 | *Salmonella* Oranienburg, US sprouts | An investigation closed in 2025 whose cluster gained a clinical isolate on 28 October 2026. The work item is already Done, so the task reads "decide whether to reopen" |
 
@@ -105,12 +118,12 @@ connector connected before the demo and again after it.
 | Confluence | One weekly brief per investigation, written as the app, rebuilt in place |
 | Teamwork Graph | A connector that writes one document per cluster version and one per isolate, associated with the investigations that watch them. Publishing runs apart from monitoring: on connecting, on every check, on demo reload and every five minutes until the graph has accepted every isolate. Only objects the graph lists as accepted count; refused ones are recorded with the graph's reason and retried. The panel reads each document's index status, the Memory tab and the agent read documents back |
 | Rovo | An agent with seven actions, the same seven offered to MCP clients as tools, and a Rovo skill (`skills/cluster-watch/SKILL.md`) that teaches the agent, and any MCP client that reads Agent Skills, which tool answers which question and how to draft for a task naming only its own isolates and the investigation's index isolates |
-| Engine | An hourly check, a five-minute graph sync, a release walker that cannot miss a change inside NCBI's thirty-day window, and a diff that turns version differences into tasks |
+| Engine | An hourly check that walks every NCBI release published since the one each investigation last saw, while NCBI still keeps it, so an isolate that joined and left between two checks is still recorded and still raises its task; a five-minute graph sync; and a diff that turns version differences into tasks |
 | NCBI reader | Gzip, tar, BER-encoded ASN.1 and Newick parsers written for this app, with no dependencies, so a 4.3 MB cluster archive is read inside Forge |
 | Storage | Forge key-value store: watches, what each investigation has seen, its isolate history, settings, and one cached cluster per NCBI release |
 
 Read it top to bottom: NCBI publishes, the reader parses, the engine diffs, Jira carries the work,
-Confluence carries the account of it, and the graph keeps the versions NCBI drops. Nothing is
+Confluence carries the account of it, and the graph keeps the versions the app has read. Nothing is
 copied anywhere else, and no patient data enters the app at any point.
 
 **The model never counts.** Every isolate, date, distance and total in a task, a brief or an
@@ -149,7 +162,12 @@ cluster and 3.8 for the 622-isolate one, with the SNP distances taking 2 to 31 m
 The replay was rebuilt twice. NCBI keeps only a handful of old snapshots, so stepping through a
 year by downloading them is slow and will break when NCBI thins the folder. Rebuilding the history
 from each isolate's own creation date gives the same answer from one file, and on 9 December it
-matched all four snapshots NCBI still keeps of the hero cluster.
+matched all four snapshots NCBI still keeps of the hero cluster, member for member. It is a
+reconstruction, and the panel says so on every step: it shows when NCBI first recorded each
+isolate, and the distances come from today's tree. The day a team could first have seen the
+isolate inside the cluster is the day of the release that placed it there, which for February 2026
+is no longer published. Replay shows what a watch would have raised; the Memory tab is the record
+of what this investigation actually saw.
 
 The graph was the last thing to be believed. Writing isolates into the Teamwork Graph appeared to
 work for a week: the call returned HTTP 200 every time. It was refusing every document, and saying
@@ -170,7 +188,9 @@ accepted all 691 isolates of the three demo clusters; one run of the five-minute
 - **Not a case management system.** Patient line lists stay in CIDR, SEDRIC or EpiPulse. The app
   holds public isolate metadata from NCBI and the team's own work, and links out to event codes.
 - **Not a cluster detection method.** NCBI computes the clusters and the SNP distances; Cluster
-  Watch measures growth against your index isolates and tells you who should act.
+  Watch measures growth against your index isolates and tells you who should act. A distance of
+  zero SNPs is measured along NCBI's tree over the positions its filters keep, so it means a close
+  match worth investigating, not two identical genomes.
 - **Not a substitute for a reference laboratory.** Every number is traceable to a file on NCBI's
   FTP, and the panel links each isolate back to its own NCBI record so a scientist can check it.
 - **Unfinished:** the SNP tree is shown as a distance profile rather than drawn, because Atlassian

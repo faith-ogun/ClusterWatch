@@ -174,10 +174,13 @@ function Replay({ members, n, events, brief, version, since }) {
       {gap && gap.days ? (
         <SectionMessage
           appearance="discovery"
-          title={`${gap.days} days from the NCBI match to the first outbreak report`}
+          title={`${gap.days} days from NCBI's first record of ${gap.run} to the first outbreak report`}
           actions={[<SectionMessageAction key="go" onClick={() => setAt(matchIndex)}>{`Go to ${longDate(gap.matchDate)}`}</SectionMessageAction>]}
         >
-          <Text>{`NCBI added ${gap.run} (${gap.country}) on ${longDate(gap.matchDate)}, ${plural(gap.snps, 'SNP')} from an index isolate. Cluster Watch would have raised a task that day. First report, ${longDate(gap.eventDate)}: ${gap.eventLabel}.`}</Text>
+          <Stack space="space.100">
+            <Text>{`NCBI first recorded ${gap.run} (${gap.country}) on ${longDate(gap.matchDate)}; in today's tree it is ${plural(gap.snps, 'SNP')} from an index isolate. First report, ${longDate(gap.eventDate)}: ${gap.eventLabel}.`}</Text>
+            <Text size="small" color="color.text.subtle">Rebuilt from NCBI's dates. The isolate became visible inside this cluster in the release that placed it there, which can be a few days later and is no longer published; a watch running then would have raised this task at that release.</Text>
+          </Stack>
         </SectionMessage>
       ) : null}
 
@@ -305,7 +308,7 @@ function Memory() {
 
   return (
     <Stack space="space.200">
-      <Text>Each version of the cluster this investigation has seen, recorded when Cluster Watch saw it. "Saved in graph": read back from the Teamwork Graph, which keeps it after NCBI drops the version at 30 days. "Rebuilt": a starting point rewound to an earlier date, rebuilt from NCBI's dates as on the Replay tab, not a saved copy.</Text>
+      <Text>Each version of the cluster this investigation has seen, recorded when Cluster Watch saw it. "Saved in graph": read back from the Teamwork Graph, which keeps it after NCBI prunes the version (NCBI keeps one snapshot a day for 30 days, then one a week, one a month and one a year). "Rebuilt": a starting point rewound to an earlier date, rebuilt from NCBI's dates as on the Replay tab, not a saved copy.</Text>
       {!connected ? <SectionMessage appearance="information" title="The Teamwork Graph is not connected"><Text>This is Cluster Watch's own record. An admin connects "NCBI Pathogen Detection" in Atlassian Administration, Connected apps, and each version is then saved there and read back here.</Text></SectionMessage> : null}
       <DynamicTable
         head={{ cells: [{ key: 'seen', content: 'Seen' }, { key: 'version', content: 'Cluster version' }, { key: 'size', content: 'Isolates' }, { key: 'change', content: 'Change' }, { key: 'tasks', content: 'Tasks' }, { key: 'source', content: 'Source' }] }}
@@ -403,7 +406,7 @@ function GraphStatus({ version }) {
     return (
       <Inline space="space.100" alignBlock="center" shouldWrap>
         <Lozenge>Teamwork Graph not connected</Lozenge>
-        <Text size="small" color="color.text.subtle">An admin connects "NCBI Pathogen Detection" in Atlassian Administration, Connected apps, to keep every cluster version after NCBI drops it at 30 days.</Text>
+        <Text size="small" color="color.text.subtle">An admin connects "NCBI Pathogen Detection" in Atlassian Administration, Connected apps, to keep each cluster version this investigation reads after NCBI prunes it.</Text>
       </Inline>
     );
   }

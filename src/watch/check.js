@@ -166,7 +166,7 @@ async function raiseRetired(issueKey, watch, why) {
       summary: `NCBI no longer publishes cluster ${watch.pds}: choose the cluster to follow`.slice(0, 250),
       description: doc(
         para(text(`Cluster Watch could not find ${watch.pds} in NCBI's latest release. ${why}`)),
-        para(text('NCBI merges clusters into larger ones as isolates are added, and the old accession stops being published. The panel still shows the last version Cluster Watch read, and the Teamwork Graph keeps every version it saw.')),
+        para(text('NCBI merges clusters into larger ones as isolates are added, and the old accession stops being published. The panel still shows the last version Cluster Watch read, and the Teamwork Graph keeps every version it read.')),
         para(text('Open the isolates browser, find the cluster that now holds your index isolates, and change the watch from the Cluster Watch panel.')),
         para(link('NCBI Pathogen Detection isolates browser', `https://www.ncbi.nlm.nih.gov/pathogens/isolates/#${watch.indexRuns[0] || watch.pds}`)),
       ),

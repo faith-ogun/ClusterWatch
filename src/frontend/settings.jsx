@@ -139,7 +139,7 @@ function GraphSync({ initial }) {
     <Box xcss={card}>
       <Stack space="space.150">
         <Heading size="small">Teamwork Graph</Heading>
-        <Text>Cluster Watch keeps every version of each watched cluster, and each of its isolates, in the Teamwork Graph, so Rovo and Search find them after NCBI drops a version at 30 days. Publishing starts when the connector is connected and carries on every five minutes until the graph has accepted every isolate.</Text>
+        <Text>Cluster Watch keeps every version of each watched cluster it has read, and each of its isolates, in the Teamwork Graph, so Rovo and Search find them after NCBI prunes a version. NCBI keeps one snapshot a day for 30 days, then one a week for six months, one a month for six months and one a year. Publishing starts when the connector is connected and carries on every five minutes until the graph has accepted every isolate.</Text>
         {!g.connected ? (
           <SectionMessage appearance="warning" title="The connector is not connected">
             <Text>An organisation admin connects "NCBI Pathogen Detection" in Atlassian Administration, Apps, Connected apps (setup step 2). Everything already watched is published as soon as it is connected.</Text>

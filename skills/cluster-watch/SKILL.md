@@ -7,7 +7,7 @@ license: MIT
 
 # Working an outbreak investigation with Cluster Watch
 
-Cluster Watch keeps a Jira investigation in step with an NCBI Pathogen Detection SNP cluster. Each investigation is a Jira work item (for example OI-2) that watches one cluster, the team's index isolates and an SNP threshold. When NCBI adds isolates to the cluster, Cluster Watch raises subtasks labelled `cluster-watch`, each with an owner and a due date, writes a weekly brief in Confluence, and keeps every version of the cluster in the Teamwork Graph. Its tools read that record and act on it. This skill says which tool answers which question, and how to prepare a task for the person who owns it.
+Cluster Watch keeps a Jira investigation in step with an NCBI Pathogen Detection SNP cluster. Each investigation is a Jira work item (for example OI-2) that watches one cluster, the team's index isolates and an SNP threshold. When NCBI adds isolates to the cluster, Cluster Watch raises subtasks labelled `cluster-watch`, each with an owner and a due date, writes a weekly brief in Confluence, and keeps every version of the cluster it has read in the Teamwork Graph. Its tools read that record and act on it. This skill says which tool answers which question, and how to prepare a task for the person who owns it.
 
 ## Words you will meet
 
