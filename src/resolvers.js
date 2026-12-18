@@ -8,12 +8,15 @@ import { getPanel, saveWatch } from './panel/data.js';
 import { checkInvestigation } from './watch/check.js';
 import { getSettings, ROLES, saveSettings, tasksOf } from './settings.js';
 import { getBriefState, writeBrief } from './brief/publish.js';
-import { indexStatus } from './graph.js';
+import { connectionId, graphStatus, memory, summary, syncAll, syncState, syncWatch } from './graph.js';
+import { allWatches } from './panel/data.js';
 import { demoBrief, demoCheck, demoClosed, demoInvestigation, demoLive, demoSpace, getDemoState } from './demo.js';
 
 const SETTINGS_MODULE = 'cluster-watch-settings';
 
 const issueKeyOf = (req) => req.context.extension.issue.key;
+// A resolver call has 25 seconds; the graph sync that ends a call stops in time to answer.
+const soon = () => Date.now() + 18000;
 
 // The settings page's address, from this module's own id: ari:cloud:ecosystem::extension/<app>/<env>/static/<module>.
 const settingsPathOf = (req) => {
@@ -36,19 +39,20 @@ export const handler = makeResolver({
   },
 
   // Asked for after the panel has drawn, so a slow graph never holds the panel up.
-  graphStatus: async (req) => {
-    const version = String((req.payload || {}).version || '');
-    if (!/^PDS\d{9}\.\d+$/.test(version)) return { connected: false };
-    return indexStatus(version);
-  },
+  graphStatus: async (req) => graphStatus(issueKeyOf(req)),
+  memory: async (req) => memory(issueKeyOf(req)),
 
-  saveWatch: async (req) => saveWatch(issueKeyOf(req), req.payload || {}),
+  saveWatch: async (req) => {
+    const deadline = soon();
+    const saved = await saveWatch(issueKeyOf(req), req.payload || {});
+    return saved.ok ? { ...saved, graph: await syncWatch(issueKeyOf(req), { deadline }) } : saved;
+  },
   writeBrief: async (req) => {
     try { return { ok: true, ...(await writeBrief(issueKeyOf(req), { end: (req.payload || {}).end })) }; } catch (e) { return { ok: false, error: String(e.message || e) }; }
   },
   checkNow: async (req) => {
     try {
-      return { ok: true, ...(await checkInvestigation(issueKeyOf(req))) };
+      return { ok: true, ...(await checkInvestigation(issueKeyOf(req), { deadline: soon() })) };
     } catch (e) {
       return { ok: false, error: String(e.message || e) };
     }
@@ -58,7 +62,12 @@ export const handler = makeResolver({
 // The settings page is a Jira admin page, so only Jira admins can open it; the module check stops
 // the settings being changed from anywhere else.
 export const settingsHandler = makeResolver({
-  getSettings: async () => ({ ...(await getSettings()), roleList: ROLES, demo: await getDemoState().catch(() => null) }),
+  getSettings: async () => ({ ...(await getSettings()), roleList: ROLES, demo: await getDemoState().catch(() => null), graph: await graphSummary() }),
+  // Publishes whatever any watched cluster has not yet published, retrying refused objects.
+  syncGraph: async (req) => {
+    if (req.context.moduleKey !== SETTINGS_MODULE) return { ok: false, error: 'Sync from the Cluster Watch settings page.' };
+    try { return { ok: true, ...(await syncAll({ deadline: soon(), retry: true })) }; } catch (e) { return { ok: false, error: String(e.message || e) }; }
+  },
   // The demo loader's steps, run one at a time by the page. Only the OI space is used here.
   demoStep: async (req) => {
     if (req.context.moduleKey !== SETTINGS_MODULE) return { ok: false, error: 'The demo can only be loaded from the Cluster Watch settings page.' };
@@ -66,7 +75,7 @@ export const settingsHandler = makeResolver({
     const step = steps[(req.payload || {}).step];
     if (!step) return { ok: false, error: 'Unknown step.' };
     try {
-      return { ok: true, ...(await step({ accountId: req.context.accountId, panelKey: panelKeyOf(req) })) };
+      return { ok: true, ...(await step({ accountId: req.context.accountId, panelKey: panelKeyOf(req), deadline: soon() })) };
     } catch (e) {
       return { ok: false, error: String(e.message || e) };
     }
@@ -76,3 +85,11 @@ export const settingsHandler = makeResolver({
     return saveSettings(req.payload || {});
   },
 });
+
+// Where each watched cluster stands in the graph, for the Settings page, without writing anything.
+async function graphSummary() {
+  if (!(await connectionId())) return { connected: false, clusters: [] };
+  const pds = [...new Set((await allWatches()).map((w) => w.watch.pds))];
+  const states = await Promise.all(pds.map(syncState));
+  return { connected: true, clusters: pds.map((p, i) => (states[i] ? summary(states[i]) : { version: p, synced: false })) };
+}

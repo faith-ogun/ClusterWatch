@@ -6,10 +6,10 @@
 import api, { route } from '@forge/api';
 import { kvs } from '@forge/kvs';
 import { annotate, countryName, diffVersions, tasksFor } from './diff.js';
-import { allWatches, getWatch, loadCluster, recordHistory, seenKey, setBaseline } from '../panel/data.js';
+import { getWatch, loadCluster, recordHistory, seenKey, setBaseline } from '../panel/data.js';
 import { getSettings } from '../settings.js';
 import { expand } from '../panel/shape.js';
-import { writeClusterVersion, writeIsolates } from '../graph.js';
+import { syncWatch } from '../graph.js';
 
 const ROLE = { epi: 'epidemiologist', liaison: 'international liaison', food: 'food safety lead', lab: 'lab liaison', lead: 'outbreak lead' };
 const DUE_WORKING_DAYS = { reopened: 1, 'new-country': 1, 'first-non-clinical': 1, growth: 3, metadata: 5 };
@@ -199,7 +199,8 @@ export async function backfillPriorities(issueKey) {
 }
 
 // Checks one investigation. cluster may be passed in when several investigations watch it.
-export async function checkInvestigation(issueKey, { cluster } = {}) {
+// deadline bounds the Teamwork Graph sync that ends every check; what it leaves, the next sync finishes.
+export async function checkInvestigation(issueKey, { cluster, deadline } = {}) {
   const watch = await getWatch(issueKey);
   if (!watch) return { issueKey, skipped: 'no watch' };
   let current;
@@ -217,9 +218,13 @@ export async function checkInvestigation(issueKey, { cluster } = {}) {
   const members = annotate({ members: current.members.map(expand), newick: current.newick }, watch.indexRuns);
   const prev = members.filter((m) => before.has(m.target_acc));
   const d = diffVersions({ prev, next: members, withinSnps: watch.n });
+  const nowTargets = new Set(current.members.map((m) => m.t));
+  const removed = seen.targets.filter((t) => !nowTargets.has(t));
   if (d.added === 0) {
-    await kvs.set(seenKey(issueKey), { ...seen, version: current.version, release: current.release, at: new Date().toISOString() });
-    return { issueKey, version: current.version, added: 0 };
+    // A new version with nothing new still goes in the memory, so every version seen can be compared.
+    if (seen.version !== current.version) await recordHistory(issueKey, { kind: 'change', version: current.version, release: current.release, at: new Date().toISOString(), added: [], removed, tasks: [] });
+    await kvs.set(seenKey(issueKey), { ...seen, version: current.version, release: current.release, asOf: null, targets: current.members.map((m) => m.t), at: new Date().toISOString() });
+    return { issueKey, version: current.version, added: 0, graph: await syncWatch(issueKey, { cluster: current, deadline }) };
   }
 
   const issue = await jira(route`/rest/api/3/issue/${issueKey}?fields=status,project`);
@@ -239,35 +244,12 @@ export async function checkInvestigation(issueKey, { cluster } = {}) {
     ) }),
   });
 
-  let graph = null;
-  try {
-    const watchers = (await allWatches()).filter((w) => w.watch.pds === watch.pds).map((w) => w.issueKey);
-    if (!watchers.includes(issueKey)) watchers.push(issueKey);
-    graph = await writeClusterVersion({
-      cluster: { pds: current.version, members: current.members.map(expand).map((m) => ({ ...m, isolation_source: m.source })) },
-      release: current.release, organism: current.group || 'Salmonella', issueKeys: watchers,
-    });
-    // The isolates that just joined go in as their own documents, so Rovo Search finds a run
-    // accession directly. The first time a cluster reaches the graph, the ones already in it go
-    // in too (newest first, capped), so a judge searching an older accession still finds it.
-    const graphedKey = `graphed:${current.base}`;
-    const first = !(await kvs.get(graphedKey));
-    const wanted = first ? current.members : current.members.filter((m) => !before.has(m.t));
-    const joined = wanted.map(expand).map((m) => ({ ...m, isolation_source: m.source }));
-    const isolates = await writeIsolates({ members: joined, clusterVersion: current.version, organism: current.group || 'Salmonella', issueKeys: watchers });
-    if (first) await kvs.set(graphedKey, { at: new Date().toISOString(), version: current.version });
-    graph = { ok: true, objectId: graph.objectId, isolates: isolates.written, firstWrite: first };
-  } catch (e) {
-    graph = { ok: false, error: String(e.message || e) };
-  }
-  console.log(JSON.stringify({ graph: graph.ok ? 'written' : 'not written', issueKey, version: current.version, isolates: graph.isolates, error: graph.error }));
-
-  const nowTargets = new Set(current.members.map((m) => m.t));
   await recordHistory(issueKey, {
     kind: 'change', version: current.version, release: current.release, at: new Date().toISOString(),
-    added: current.members.filter((m) => !before.has(m.t)), removed: seen.targets.filter((t) => !nowTargets.has(t)),
-    tasks: raised.map((r) => r.key),
+    added: current.members.filter((m) => !before.has(m.t)), removed, tasks: raised.map((r) => r.key),
   });
   await kvs.set(seenKey(issueKey), { version: current.version, release: current.release, asOf: null, targets: current.members.map((m) => m.t), at: new Date().toISOString() });
+  // Last, so a slow graph can never cost the record above and raise the same tasks twice.
+  const graph = await syncWatch(issueKey, { cluster: current, deadline });
   return { issueKey, version: current.version, added: d.added, raised, graph };
 }

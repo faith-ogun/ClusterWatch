@@ -5,17 +5,18 @@
 
 import { graph } from '@forge/teamwork-graph';
 import { kvs } from '@forge/kvs';
+import { allWatches, clusterKey, getWatch, historyKey, loadCluster } from './panel/data.js';
+import { expand } from './panel/shape.js';
 
 const CONNECTION_KEY = 'graph:connectionId';
 
-export async function validateConnection() {
-  // Public data, no credentials: the only check is that NCBI answers, done by the watch itself.
-  return { success: true };
-}
-
 export async function onConnectionChange(request) {
   if (request.action === 'DELETED') await kvs.delete(CONNECTION_KEY);
-  else await kvs.set(CONNECTION_KEY, { connectionId: request.connectionId, name: request.name, at: new Date().toISOString() });
+  else {
+    await kvs.set(CONNECTION_KEY, { connectionId: request.connectionId, name: request.name, at: new Date().toISOString() });
+    // Publish what is already watched straight away; the five-minute sync finishes the rest.
+    await syncAll({ deadline: Date.now() + 15000 }).catch((e) => console.log(JSON.stringify({ graph: 'sync on connect failed', error: String(e.message || e) })));
+  }
   return { success: true, message: `Connection ${request.action}` };
 }
 
@@ -61,21 +62,8 @@ export function clusterVersionDocument({ cluster, release, organism, issueKeys, 
   };
 }
 
-export async function writeClusterVersion(args) {
-  const id = await connectionId();
-  if (!id) throw new Error('No Teamwork Graph connection yet: an admin connects it under Atlassian Administration, Apps, Connected apps');
-  const doc = clusterVersionDocument(args);
-  const res = await graph.setObjects({ objects: [doc], connectionId: id });
-  // setObjects answers 200 and reports a rejected object in the body, so the caller is told here
-  // rather than believing a version was kept that the graph never stored.
-  if (res && res.success === false) throw new Error(`The graph refused ${doc.id}: ${res.error || 'no reason given'}`);
-  return { connectionId: id, objectId: doc.id, response: res };
-}
-
 // One document per isolate, so Rovo Search finds a run accession on its own and the graph can
-// answer "which investigations has this isolate touched?" without the app's own store. Isolates
-// are written as they arrive (the connector declares incremental sync), never the whole cluster
-// at once: a cluster of 621 would be 621 writes on every check.
+// answer "which investigations has this isolate touched?" without the app's own store.
 export function isolateDocument({ member, clusterVersion, organism, issueKeys }) {
   const now = new Date().toISOString();
   const run = member.Run || member.asm_acc || member.target_acc;
@@ -107,30 +95,157 @@ export function isolateDocument({ member, clusterVersion, organism, issueKeys })
   };
 }
 
-const CHUNK = 20;
-const MOST_PER_CHECK = 120;
+// ------------------------------------------------------------------ sync
+// Publishing to the graph runs apart from monitoring: whatever a watched cluster has not yet
+// published (its current version, then its isolates) goes in when the connector is connected,
+// when a watch is saved, on every check, when the demo is reloaded, from the Settings button and
+// every five minutes until nothing is left. An object counts as kept only when the graph lists it
+// as accepted; refused ones are recorded with the graph's reason and tried again.
 
-// Writes isolates into the graph in chunks the graph accepts. Newest first, so the cap keeps
-// what a team is most likely to search for.
-export async function writeIsolates({ members, clusterVersion, organism, issueKeys }) {
-  const id = await connectionId();
-  if (!id) throw new Error('No Teamwork Graph connection yet');
-  const take = members
-    .slice()
-    .sort((a, b) => String(b.target_creation_date || '').localeCompare(String(a.target_creation_date || '')))
-    .slice(0, MOST_PER_CHECK);
-  let written = 0;
-  for (let i = 0; i < take.length; i += CHUNK) {
-    const objects = take.slice(i, i + CHUNK).map((member) => isolateDocument({ member, clusterVersion, organism, issueKeys }));
-    const res = await graph.setObjects({ objects, connectionId: id });
-    if (res && res.success === false) console.log(JSON.stringify({ graph: 'isolates refused', error: res.error, first: objects[0].id }));
-    written += objects.length;
-  }
-  return { written, skipped: members.length - take.length };
+const CHUNK = 20;
+const RETRIES = 3;
+const stateKey = (base) => `graph:${base}`;
+const docId = (m) => m.Run || m.asm_acc || m.target_acc;
+
+// setObjects answers 200 even when it refuses objects, so the lists in its body decide.
+export function tally(res, ids) {
+  if (!res || res.success === false) return { accepted: [], rejected: [], error: (res && res.error) || 'the graph did not answer' };
+  const idOf = (entityId) => Object.values(entityId || {}).find((v) => ids.includes(v));
+  return {
+    accepted: (res.results?.accepted || []).map((a) => idOf(a.entityId)).filter(Boolean),
+    rejected: (res.results?.rejected || []).map((r) => ({ id: idOf(r.key?.entityId), error: (r.errors || []).map((e) => e.message).join('; ') || 'no reason given' })).filter((r) => r.id),
+  };
 }
 
+// What the panel and the Settings page show from a cluster's sync record.
+export function summary(s) {
+  const refused = Object.entries(s.rejected || {}).map(([id, r]) => ({ id, ...r }));
+  return {
+    connected: true, version: s.version, total: s.total, accepted: s.accepted.length,
+    clusterAccepted: s.versions.some((v) => v.version === s.version), clusterError: s.clusterError || null,
+    refused, pending: s.total - s.accepted.length, done: !!s.done, error: s.error || null, at: s.at,
+  };
+}
+
+// One cluster: the current version's document if the graph has not accepted it, then pending
+// isolates, `first` ones first and then newest first, 20 at a time until the deadline.
+export async function syncCluster(cluster, { issueKeys, first = [], deadline = Date.now() + 20000, retry = false }) {
+  const id = await connectionId();
+  if (!id) return { connected: false };
+  const links = [...new Set(issueKeys)].sort().join(',');
+  const saved = await kvs.get(stateKey(cluster.base));
+  // A new connection, or another investigation watching the cluster, means every document is written again.
+  const s = saved && saved.connectionId === id && saved.links === links ? saved : { connectionId: id, links, versions: [], accepted: [], rejected: {} };
+  const keys = links.split(',');
+  const organism = cluster.group || 'Salmonella';
+  const members = cluster.members.map((c) => ({ ...expand(c), isolation_source: c.s }));
+  const send = async (objects) => {
+    try {
+      return tally(await graph.setObjects({ objects, connectionId: id }), objects.map((o) => o.id));
+    } catch (e) {
+      return { accepted: [], rejected: [], error: String(e.message || e) };
+    }
+  };
+  s.version = cluster.version;
+  s.total = members.length;
+  s.error = null;
+
+  if (!s.versions.some((v) => v.version === cluster.version)) {
+    const t = await send([clusterVersionDocument({ cluster: { pds: cluster.version, members }, release: cluster.release, organism, issueKeys: keys })]);
+    if (t.accepted.length) {
+      s.versions = [...s.versions, { version: cluster.version, release: cluster.release, at: new Date().toISOString(), isolates: members.length }].slice(-50);
+      s.clusterError = null;
+    } else s.clusterError = t.error || (t.rejected[0] && t.rejected[0].error) || 'not listed as accepted';
+  }
+
+  const done = new Set(s.accepted);
+  const rank = new Map(first.map((r, i) => [r, i]));
+  const pending = members
+    .filter((m) => !done.has(docId(m)) && (retry || !s.rejected[docId(m)] || s.rejected[docId(m)].tries < RETRIES))
+    .sort((a, b) => (rank.get(a.Run) ?? 1e9) - (rank.get(b.Run) ?? 1e9) || String(b.target_creation_date || '').localeCompare(String(a.target_creation_date || '')));
+  for (let i = 0; i < pending.length && Date.now() < deadline; i += CHUNK) {
+    const t = await send(pending.slice(i, i + CHUNK).map((member) => isolateDocument({ member, clusterVersion: cluster.version, organism, issueKeys: keys })));
+    for (const a of t.accepted) done.add(a);
+    for (const r of t.rejected) s.rejected[r.id] = { error: r.error.slice(0, 200), tries: ((s.rejected[r.id] || {}).tries || 0) + 1 };
+    // A failed call (not a refused object) stops this run; the next sync carries on from here.
+    if (t.error) { s.error = t.error; break; }
+  }
+
+  const ids = members.map(docId);
+  s.accepted = ids.filter((k) => done.has(k));
+  s.rejected = Object.fromEntries(Object.entries(s.rejected).filter(([k]) => ids.includes(k) && !done.has(k)));
+  const givenUp = Object.values(s.rejected).filter((r) => r.tries >= RETRIES).length;
+  s.done = !s.clusterError && s.accepted.length + givenUp >= s.total;
+  s.at = new Date().toISOString();
+  await kvs.set(stateKey(cluster.base), s);
+  console.log(JSON.stringify({ graph: 'sync', cluster: cluster.version, accepted: s.accepted.length, total: s.total, refused: Object.keys(s.rejected).length, clusterError: s.clusterError, error: s.error }));
+  return summary(s);
+}
+
+// Index isolates first, then the isolates that raised tasks (latest change first): what a team searches for.
+async function firstRuns(watches) {
+  const runs = [];
+  for (const { issueKey, watch } of watches) {
+    runs.push(...watch.indexRuns);
+    const history = (await kvs.get(historyKey(issueKey))) || [];
+    for (const h of history.slice().reverse()) if ((h.tasks || []).length) runs.push(...(h.added || []).map((m) => m.r).filter(Boolean));
+  }
+  return [...new Set(runs)];
+}
+
+async function syncGroup(pds, watches, { cluster, deadline, retry }) {
+  try {
+    const c = cluster || (await kvs.get(clusterKey(pds))) || (await loadCluster(pds));
+    return await syncCluster(c, { issueKeys: watches.map((w) => w.issueKey), first: await firstRuns(watches), deadline, retry });
+  } catch (e) {
+    const error = String(e.message || e);
+    console.log(JSON.stringify({ graph: 'sync failed', pds, error }));
+    return { connected: true, version: pds, error };
+  }
+}
+
+// One investigation's cluster, linked to every investigation that watches it. Never throws.
+export async function syncWatch(issueKey, { cluster, deadline, retry } = {}) {
+  if (!(await connectionId())) return { connected: false };
+  const all = await allWatches();
+  const own = all.find((w) => w.issueKey === issueKey);
+  if (!own) return { connected: true, error: 'no watch' };
+  return syncGroup(own.watch.pds, all.filter((w) => w.watch.pds === own.watch.pds), { cluster, deadline, retry });
+}
+
+// Every watched cluster, until the deadline. unfinished skips clusters with nothing left to publish.
+export async function syncAll({ deadline = Date.now() + 20000, retry = false, unfinished = false } = {}) {
+  const id = await connectionId();
+  if (!id) return { connected: false, clusters: [] };
+  const groups = {};
+  for (const w of await allWatches()) (groups[w.watch.pds] ||= []).push(w);
+  const clusters = [];
+  for (const [pds, watches] of Object.entries(groups)) {
+    const s = await kvs.get(stateKey(pds));
+    const current = s && s.connectionId === id && s.links === watches.map((w) => w.issueKey).sort().join(',');
+    if (Date.now() >= deadline || (unfinished && current && s.done)) {
+      if (current) clusters.push(summary(s));
+      continue;
+    }
+    clusters.push(await syncGroup(pds, watches, { deadline, retry }));
+  }
+  return { connected: true, clusters };
+}
+
+// The five-minute trigger: finishes whatever earlier calls left, then stops.
+export const scheduledSync = () => syncAll({ deadline: Date.now() + 240000, unfinished: true });
+
+// The sync record for one investigation's cluster, without writing anything.
+export async function syncState(pds) {
+  const id = await connectionId();
+  const s = id ? await kvs.get(stateKey(pds)) : null;
+  return s && s.connectionId === id ? s : null;
+}
+
+// ------------------------------------------------------------------ reading back
+
 // Whether the graph has finished indexing an object, so the panel can say whether Rovo can
-// already find it. Atlassian documents no indexing time, so the panel shows the status itself.
+// already find it: INDEXED, NOT_INDEXED, UNKNOWN or UNSUPPORTED_ENTITY.
 export async function indexStatus(externalId) {
   const id = await connectionId();
   if (!id) return { connected: false };
@@ -146,5 +261,52 @@ export async function indexStatus(externalId) {
 
 export async function readBack(externalId) {
   const id = await connectionId();
-  return graph.getObjectByExternalId({ externalId, objectType: 'atlassian:document', connectionId: id });
+  if (!id) return { connected: false };
+  try {
+    const res = await graph.getObjectByExternalId({ externalId, objectType: 'atlassian:document', connectionId: id });
+    if (!res || !res.success) return { connected: true, error: (res && res.error) || 'no answer' };
+    const o = res.object;
+    if (!o) return { connected: true, found: false };
+    // The graph answers with the document flattened: content.text, lastUpdated, associations.
+    const text = (o.content && o.content.text) || '';
+    const linked = (o.associations || []).filter((a) => a.associationType === 'issueIdOrKeys').flatMap((a) => a.values || []);
+    return {
+      connected: true, found: true, displayName: o.displayName, description: o.description, updatedAt: o.lastUpdated || null,
+      // The isolates a cluster version's document lists, one per member line: "run | country | ...".
+      runs: text ? [...text.matchAll(/^([A-Z]{2,}[0-9._]+) \|/gm)].map((m) => m[1]) : null,
+      investigations: [...new Set(linked)],
+    };
+  } catch (e) {
+    return { connected: true, error: String(e.message || e) };
+  }
+}
+
+// For the panel: this investigation's cluster as the graph holds it, the cluster version's
+// document and up to four index isolates each asked for their own index status.
+export async function graphStatus(issueKey) {
+  if (!(await connectionId())) return { connected: false };
+  const watch = await getWatch(issueKey);
+  const s = watch ? await syncState(watch.pds) : null;
+  if (!s) return { connected: true, synced: false };
+  const sum = summary(s);
+  const runs = watch.indexRuns.slice(0, 4);
+  const ask = (id, accepted) => (accepted ? indexStatus(id) : { status: 'NOT_WRITTEN' });
+  const [cluster, ...isolates] = await Promise.all([ask(s.version, sum.clusterAccepted), ...runs.map((r) => ask(r, s.accepted.includes(r)))]);
+  return { ...sum, refused: sum.refused.slice(0, 3), refusedCount: sum.refused.length, cluster, indexIsolates: runs.map((run, i) => ({ run, ...isolates[i] })), checkedAt: new Date().toISOString() };
+}
+
+// The Memory tab: every version this investigation has seen, from its own record, with each
+// version's document read back from the graph.
+export async function memory(issueKey) {
+  const history = (await kvs.get(historyKey(issueKey))) || [];
+  const connected = !!(await connectionId());
+  const copies = {};
+  if (connected) for (const v of [...new Set(history.map((h) => h.version))].slice(-10)) copies[v] = await readBack(v);
+  return {
+    connected, copies,
+    entries: history.map((h) => ({
+      kind: h.kind, version: h.version, release: h.release, asOf: h.asOf || null, at: h.at, tasks: h.tasks || [], removed: h.removed || [],
+      added: (h.added || []).map((m) => ({ r: m.r, t: m.t, c: m.c })),
+    })),
+  };
 }

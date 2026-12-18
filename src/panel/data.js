@@ -36,7 +36,7 @@ export async function setBaseline(issueKey, cluster, { asOf } = {}) {
   await recordHistory(issueKey, { kind: 'baseline', version: cluster.version, release: cluster.release, asOf: asOf || null, at: seen.at, added: members, removed: [] });
   return { version: seen.version, asOf: seen.asOf, members: seen.targets.length };
 }
-const clusterKey = (base) => `cluster:${base}`;
+export const clusterKey = (base) => `cluster:${base}`;
 
 // Every investigation's watch, read from the store in pages of 100.
 export async function allWatches() {
@@ -82,13 +82,13 @@ function parseRuns(input) {
 }
 
 // The investigation's public milestones (an EpiPulse report, a joint assessment), shown on the
-// replay beside the cluster's own changes. Dates as YYYY-MM-DD; at most ten.
+// replay beside the cluster's own changes, each with where its date comes from. Dates as YYYY-MM-DD; at most ten.
 function cleanEvents(list) {
   if (!Array.isArray(list)) return [];
   return list
     .filter((e) => e && /^\d{4}-\d{2}-\d{2}$/.test(e.date) && typeof e.label === 'string' && e.label.trim())
     .slice(0, 10)
-    .map((e) => ({ date: e.date, label: e.label.trim().slice(0, 200) }));
+    .map((e) => ({ date: e.date, label: e.label.trim().slice(0, 200), ...(typeof e.source === 'string' && e.source.trim() ? { source: e.source.trim().slice(0, 200) } : {}) }));
 }
 
 // Checks the watch against NCBI before saving it, so a typo never becomes a silent watch.

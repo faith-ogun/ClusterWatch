@@ -166,6 +166,10 @@ modules:
     - key: brief-daily
       function: brief-weekly
       interval: day
+    # Finishes Teamwork Graph publishing that a check, the connector or the demo left part done.
+    - key: graph-sync-five-minutes
+      function: graph-sync
+      interval: fiveMinute
   graph:connector:
     - key: ncbi-clusters
       name: NCBI Pathogen Detection
@@ -209,6 +213,9 @@ modules:
       handler: rovo/actions.postDraft
     - key: graph-connection
       handler: graph.onConnectionChange
+    - key: graph-sync
+      handler: graph.scheduledSync
+      timeoutSeconds: 300
 resources:
   - key: panel
     path: src/frontend/panel.jsx

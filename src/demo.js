@@ -16,6 +16,7 @@ import { kvs } from '@forge/kvs';
 import { DEMO, DEMOS, closeInvestigation, demoById, seedInvestigation, watchFrom } from './setup.js';
 import { getWatch, historyKey, loadCluster, seenKey, setBaseline, watchKey } from './panel/data.js';
 import { checkInvestigation } from './watch/check.js';
+import { syncWatch } from './graph.js';
 import { getSettings, ROLES, saveSettings, tasksOf } from './settings.js';
 import { writeBrief } from './brief/publish.js';
 
@@ -128,28 +129,29 @@ async function openPanel(issueKey, panelKey) {
 }
 
 // Rewinds an investigation to the day its case starts and runs one check, so the changes since
-// become tasks exactly as the hourly check would have raised them. Skipped if it already has
-// Cluster Watch tasks, so pressing the button twice never raises the same tasks twice.
-async function rewindAndCheck(issueKey, demo) {
+// become tasks exactly as the hourly check would have raised them. If it already has Cluster
+// Watch tasks, no task is raised again: only the Teamwork Graph is brought up to date, which
+// repairs a demo loaded before the connector was connected.
+export async function rewindAndCheck(issueKey, demo, { deadline } = {}) {
   const existing = await tasksOf(issueKey);
-  if (existing.length) return { key: issueKey, skipped: true, tasks: existing.map((t) => t.key) };
+  if (existing.length) return { key: issueKey, skipped: true, tasks: existing.map((t) => t.key), graph: await syncWatch(issueKey, { deadline }) };
   const watch = await getWatch(issueKey);
   const from = watchFrom(demo);
   await kvs.delete(historyKey(issueKey));
   const baseline = await setBaseline(issueKey, await loadCluster(watch.pds), { asOf: from });
-  const r = await checkInvestigation(issueKey);
+  const r = await checkInvestigation(issueKey, { deadline });
   return {
     key: issueKey, from, before: baseline.members, added: r.added, version: r.version,
-    tasks: (r.raised || []).map((t) => t.key), graph: !!(r.graph && r.graph.ok),
+    tasks: (r.raised || []).map((t) => t.key), graph: r.graph || null,
   };
 }
 
 // 3. The hero case: watching rewound to 14 Feb 2026, then one check.
-export async function demoCheck({ spaceKey }) {
+export async function demoCheck({ spaceKey, deadline }) {
   const space = spaceKeyOf(spaceKey);
   const key = await kvs.get(markerOf(space));
   if (!key) throw new Error('Load the investigation first.');
-  const out = await rewindAndCheck(key, DEMO);
+  const out = await rewindAndCheck(key, DEMO, { deadline });
   await saveState(space, { tasks: out.tasks });
   return out;
 }
@@ -166,7 +168,7 @@ export async function demoBrief({ spaceKey }) {
 
 // 5 and 6. The other two investigations: one still growing, one closed and grown again.
 // Each is seeded, its panel opened, closed first where the case calls for it, then checked.
-async function loadCase(id, { accountId, spaceKey, panelKey }) {
+async function loadCase(id, { accountId, spaceKey, panelKey, deadline }) {
   const demo = demoById(id);
   const space = spaceKeyOf(spaceKey);
   const { key, watch } = await seedInvestigation(space, demo);
@@ -174,7 +176,7 @@ async function loadCase(id, { accountId, spaceKey, panelKey }) {
   if (panelKey) await openPanel(key, panelKey);
   if (accountId) await api.asApp().requestJira(route`/rest/api/3/issue/${key}/assignee`, { method: 'PUT', headers: JSON_HEADERS, body: JSON.stringify({ accountId }) });
   const closedAs = demo.close ? await closeInvestigation(key) : null;
-  const out = { ...(await rewindAndCheck(key, demo)), pds: demo.pds, closedAs, indexRuns: (watch && watch.watch && watch.watch.indexRuns) || [] };
+  const out = { ...(await rewindAndCheck(key, demo, { deadline })), pds: demo.pds, closedAs, indexRuns: (watch && watch.watch && watch.watch.indexRuns) || [] };
   await saveState(space, { [id]: { key, tasks: out.tasks, pds: demo.pds } });
   return out;
 }
