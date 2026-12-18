@@ -59,6 +59,8 @@ modules:
         - check-cluster
         - prepare-task
         - post-draft
+      skills:
+        - cluster-watch-skill
   action:
     - key: list-investigations
       name: List watched investigations
@@ -159,6 +161,22 @@ modules:
         - check-cluster
         - prepare-task
         - post-draft
+  # How to work an investigation with those tools, as an Agent Skill (skills/cluster-watch/SKILL.md):
+  # which tool answers which question, reading the results, and drafting for a task's owner. The
+  # Rovo agent loads it, and an MCP client that reads Agent Skills can use the same file.
+  rovo:skill:
+    - key: cluster-watch-skill
+      source:
+        dir: skills/cluster-watch
+      dependencies:
+        tools:
+          - list-investigations
+          - investigation-changes
+          - find-isolate
+          - write-brief
+          - check-cluster
+          - prepare-task
+          - post-draft
   scheduledTrigger:
     - key: cluster-check-hourly
       function: cluster-check
