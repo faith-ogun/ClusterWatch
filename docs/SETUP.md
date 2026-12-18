@@ -16,7 +16,7 @@ Cluster Watch writes every version of a watched NCBI cluster into the Teamwork G
 3. Under **Teamwork Graph connectors**, press **Connect** beside "NCBI Pathogen Detection by Independent developer".
 4. Type a connector name, for example `NCBI clusters`, and press **Install**. The notice that ingested data is visible to every user is expected: the connector only copies public NCBI cluster data.
 
-The app works without this step; the graph is the long-term memory on top.
+The app works without this step; the graph is the long-term memory on top. You can connect it before or after loading the demo: on connecting, Cluster Watch publishes everything it already watches, and finishes large clusters every five minutes until the graph has accepted every isolate. **Settings, Cluster Watch, Teamwork Graph** shows how many isolates the graph has accepted for each cluster, and **Sync to Teamwork Graph** publishes what is left straight away.
 
 ## 3. Load the demo investigation
 
@@ -30,12 +30,13 @@ The app works without this step; the graph is the long-term memory on top.
    - **a closed investigation**: *Salmonella* Oranienburg in US sprouts, closed in 2025. Its cluster gained a clinical isolate on 28 Oct 2026, so Cluster Watch raises "decide whether to reopen" on a work item that is already Done.
 3. Press **Open the investigation**.
 
-Loading it again is safe: it reuses the space and the investigation and never raises the same task twice.
+Loading it again is safe: it reuses the space and the investigations, never raises the same task twice, and brings the Teamwork Graph up to date. If Confluence is not on your site, the brief step says it was skipped and the other investigations still load.
 
 ## 4. What to try
 
-- **The Cluster Watch panel** on the investigation: the cluster, the isolates within 2 SNPs of the index isolates, the countries, and the tasks with owners and due dates.
-- **Replay**: steps through 2026 day by day, showing the tasks Cluster Watch would have raised on each date beside the outbreak reports. The Irish-UK match was in NCBI on 15 Feb; Ireland's first EpiPulse report, which opened the European alert, came on 16 Apr.
+- **The Cluster Watch panel** on the investigation: **Action required** at the top (the most urgent open task, its owner and next step, with **Open task** and **Review evidence**), then the cluster, the isolates within 2 SNPs of the index isolates, the countries, and the tasks with owners and due dates. Under the cluster name, the Teamwork Graph line says how many isolates the graph has accepted and the index status of the cluster version and of each index isolate; **Refresh** asks again.
+- **Replay**: steps through 2026 day by day, showing the tasks Cluster Watch would have raised on each date beside the outbreak reports, and where each day comes from. The Irish-UK match was in NCBI on 15 Feb; Ireland's first EpiPulse report, which opened the European alert, came on 16 Apr.
+- **Memory**: every version of the cluster the investigation has seen, each saved version read back from the Teamwork Graph, and a comparison of any two: the isolates that joined, the tasks they raised, and whether the graph's copy matches. The 14 Feb starting point is marked as rebuilt from NCBI's dates, not a saved copy.
 - **Assign a task to the agent**: open a Cluster Watch task (for example OI-4, "First isolate from Canada"), press **Agents** in the work item's header and choose **Cluster Watch**. The first time, Jira asks to enable the agent for work items: press **Enable**. The agent gathers the evidence and drafts the owner's message, then waits; review the draft, press **Confirm selected**, and it is saved on the task as a comment from Cluster Watch.
 - **Check now**: reads NCBI now and raises tasks for anything new.
 - **Write this week's brief**: rebuilds the Confluence brief.

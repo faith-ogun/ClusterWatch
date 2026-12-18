@@ -32,7 +32,7 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/Forge-Jira_·_Confluence_·_Rovo-0052CC" alt="Built on Atlassian Forge, across Jira, Confluence and Rovo">
-  <img src="https://img.shields.io/badge/Teamwork_Graph-188_isolate_documents-2ea043" alt="188 isolate documents written into the Teamwork Graph">
+  <img src="https://img.shields.io/badge/Teamwork_Graph-691_isolates_accepted-2ea043" alt="691 isolate documents accepted by the Teamwork Graph across the three demo clusters">
   <img src="https://img.shields.io/badge/NCBI-read_live,_no_copy-1F2940" alt="Cluster data is read live from NCBI Pathogen Detection">
   <img src="https://img.shields.io/badge/patient_data-none-5D6B7A" alt="The app holds no patient data">
   <img src="https://img.shields.io/badge/largest_cluster-622_isolates_in_3.8s-2ea043" alt="A 622 isolate cluster is read and parsed inside Forge in 3.8 seconds">
@@ -76,7 +76,8 @@ Teams answer this with spreadsheets and inboxes, and the answer does not survive
 3. **The brief writes itself.** Each week a Confluence page is rebuilt from the differences since
    the last one: new isolates by country and source, the cluster total, the decisions still open.
 4. **The memory outlives NCBI.** Every version of a watched cluster, and every isolate in it, is
-   written into the Teamwork Graph and linked to the investigations watching it. Searching a run
+   written into the Teamwork Graph and linked to the investigations watching it. The panel's Memory
+   tab reads each saved version back from the graph and compares any two. Searching a run
    accession in Rovo finds the isolate, the investigation and the brief, long after NCBI has
    retired that version.
 
@@ -95,11 +96,11 @@ in about a minute.
 
 | Layer | What |
 |---|---|
-| Jira | A panel on each investigation (watch form, four figures, growth chart, distance-from-index chart, isolate table, Replay tab, task list), an admin page for roles and the demo loader, and subtasks with owners, due dates and priorities |
+| Jira | A panel on each investigation (Action required, watch form, four figures, growth chart, distance-from-index chart, isolate table, task list, and the Replay and Memory tabs), an admin page for roles, the demo loader and the graph sync, and subtasks with owners, due dates and priorities |
 | Confluence | One weekly brief per investigation, written as the app, rebuilt in place |
-| Teamwork Graph | A connector that writes one document per cluster version and one per isolate, associated with the investigations that watch them |
-| Rovo | An agent with five actions, the same five offered to MCP clients as tools |
-| Engine | An hourly scheduled trigger, a release walker that cannot miss a change inside NCBI's thirty-day window, and a diff that turns version differences into tasks |
+| Teamwork Graph | A connector that writes one document per cluster version and one per isolate, associated with the investigations that watch them. Publishing runs apart from monitoring: on connecting, on every check, on demo reload and every five minutes until the graph has accepted every isolate. Only objects the graph lists as accepted count; refused ones are recorded with the graph's reason and retried. The panel reads each document's index status, the Memory tab and the agent read documents back |
+| Rovo | An agent with seven actions, the same seven offered to MCP clients as tools |
+| Engine | An hourly check, a five-minute graph sync, a release walker that cannot miss a change inside NCBI's thirty-day window, and a diff that turns version differences into tasks |
 | NCBI reader | Gzip, tar, BER-encoded ASN.1 and Newick parsers written for this app, with no dependencies, so a 4.3 MB cluster archive is read inside Forge |
 | Storage | Forge key-value store: watches, what each investigation has seen, its isolate history, settings, and one cached cluster per NCBI release |
 
@@ -115,6 +116,7 @@ and the words to explain them, and it is given no arithmetic of its own.
 
 ```bash
 npm install                 # Forge CLI and the app's runtime packages
+npm test                    # regression tests on node's own test runner, no network
 npm run verify:data         # recompute the demo numbers from NCBI's public FTP, about 4.4 MB
 scripts/forge login         # your own Atlassian API token
 scripts/forge deploy -e development
@@ -149,6 +151,13 @@ refused write is now an error. On 17 December, searching a run accession in Rovo
 documents from the connector beside 13 Jira results, and Rovo's answer cited 15 sources across the
 graph, the brief and the tasks.
 
+An independent review on 18 December found what was left: a site that connected the graph after
+loading the demo stayed empty until NCBI added an isolate, a refused isolate still counted as
+written, and only 120 isolates of a cluster ever went in. Publishing now runs on its own schedule
+and counts only what the graph lists as accepted. The same day, on the development site, the graph
+accepted all 691 isolates of the three demo clusters; one run of the five-minute sync wrote the
+623 of the largest in eight seconds.
+
 ## What this is not
 
 - **Not a case management system.** Patient line lists stay in CIDR, SEDRIC or EpiPulse. The app
@@ -157,10 +166,8 @@ graph, the brief and the tasks.
   Watch measures growth against your index isolates and tells you who should act.
 - **Not a substitute for a reference laboratory.** Every number is traceable to a file on NCBI's
   FTP, and the panel links each isolate back to its own NCBI record so a scientist can check it.
-- **There is no unit test suite.** The guard is `npm run verify:data`, which recomputes every
-  figure in this README from NCBI's live files, and the measurements recorded with their dates.
 - **Unfinished:** the SNP tree is shown as a distance profile rather than drawn, because Atlassian
-  UI Kit cannot draw one; the Marketplace listing is not submitted.
+  UI Kit cannot draw one; the Jira-only Marketplace copy is awaiting Atlassian's review.
 
 ## Repo layout
 
@@ -170,11 +177,12 @@ src/
   panel/         what the Jira panel shows, and the stored shape of a cluster
   watch/         the diff, the tasks it raises, the release walker and the replay
   brief/         the weekly Confluence brief
-  rovo/          the agent's five actions
+  rovo/          the agent's seven actions
   frontend/      the panel and the settings page, in Atlassian UI Kit
-  graph.js       the Teamwork Graph connector
+  graph.js       the Teamwork Graph connector: publishing, accounting, index status, reading back
   engine.js      the hourly check across every watched investigation
   demo.js        the one-button demo: three real outbreaks
+test/            regression tests: diff into tasks, no duplicate tasks, graph accounting, the loader
 docs/SETUP.md    the judge's path, two minutes
 scripts/         the Forge CLI wrapper and the data verifier
 ```
