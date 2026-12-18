@@ -94,6 +94,12 @@ Teams answer this with spreadsheets and inboxes, and the answer does not survive
    accession in Rovo finds the isolate, the investigation and the brief, long after NCBI has
    pruned that version.
 
+**Any pathogen NCBI publishes.** The watch form offers every organism group under NCBI's Results
+folder, about 130 of them: *Salmonella*, *Listeria*, *Escherichia coli* and *Shigella*,
+*Campylobacter*, *Klebsiella*, *Mycobacterium tuberculosis* and the rest. The group is carried
+into the checks, the Replay and Memory tabs, the Teamwork Graph documents, the brief and the
+agent's answers. The three demo investigations are *Salmonella* outbreaks; the code is not.
+
 ## What a judge sees on their own site
 
 One button on the app's settings page loads three real outbreaks against their real NCBI clusters,
@@ -187,10 +193,6 @@ accepted all 691 isolates of the three demo clusters; one run of the five-minute
 
 - **Not a case management system.** Patient line lists stay in CIDR, SEDRIC or EpiPulse. The app
   holds public isolate metadata from NCBI and the team's own work, and links out to event codes.
-- **Any pathogen NCBI publishes.** The watch form offers every organism group under NCBI's
-  Results folder, about 130 of them: *Salmonella*, *Listeria*, *Escherichia coli* and *Shigella*,
-  *Campylobacter*, *Klebsiella*, *Mycobacterium tuberculosis* and the rest. The three demo
-  investigations are *Salmonella* outbreaks; the code is not.
 - **Not a cluster detection method.** NCBI computes the clusters and the SNP distances; Cluster
   Watch measures growth against your index isolates and tells you who should act. A distance of
   zero SNPs is measured along NCBI's tree over the positions its filters keep, so it means a close
