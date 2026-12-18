@@ -110,7 +110,9 @@ copied anywhere else, and no patient data enters the app at any point.
 
 **The model never counts.** Every isolate, date, distance and total in a task, a brief or an
 agent's answer is computed from NCBI's own files by code. The Rovo agent is given those numbers
-and the words to explain them, and it is given no arithmetic of its own.
+and the words to explain them, and it is given no arithmetic of its own. When it writes a draft,
+code checks every run accession in it against the task, and a draft naming one the task does not
+list is sent back to the agent before the owner sees it.
 
 ## Run it
 
@@ -182,7 +184,7 @@ src/
   graph.js       the Teamwork Graph connector: publishing, accounting, index status, reading back
   engine.js      the hourly check across every watched investigation
   demo.js        the one-button demo: three real outbreaks
-test/            regression tests: diff into tasks, no duplicate tasks, graph accounting, the loader
+test/            regression tests: diff into tasks, no duplicate tasks, graph accounting, the loader, the draft check
 docs/SETUP.md    the judge's path, two minutes
 scripts/         the Forge CLI wrapper and the data verifier
 ```
