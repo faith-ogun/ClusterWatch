@@ -7,6 +7,7 @@ import ForgeReconciler, {
 } from '@forge/react';
 import { invoke, router } from '@forge/bridge';
 import { runSteps } from './steps.js';
+import { BRIEF } from '../features.js';
 
 const N_OPTIONS = [0, 1, 2, 3, 5, 10].map((n) => ({ label: `${n} SNP${n === 1 ? '' : 's'}`, value: n }));
 const card = xcss({ backgroundColor: 'color.background.neutral.subtle', borderColor: 'color.border', borderWidth: 'border.width', borderStyle: 'solid', borderRadius: 'border.radius', padding: 'space.200' });
@@ -17,7 +18,7 @@ const STEPS = [
   { key: 'space', label: 'Jira space "Outbreak investigations" (OI)' },
   { key: 'investigation', label: 'Sprouted seeds 2026, watching NCBI cluster PDS000253857' },
   { key: 'check', label: 'Changes since 14 Feb 2026 raised as tasks' },
-  { key: 'brief', label: 'Confluence brief for 9 to 15 Feb 2026, the week Irish isolates joined' },
+  ...(BRIEF ? [{ key: 'brief', label: 'Confluence brief for 9 to 15 Feb 2026, the week Irish isolates joined' }] : []),
   { key: 'live', label: 'Sicilian tomatoes, a cluster still growing today' },
   { key: 'closed', label: 'US sprouts 2025, a closed investigation whose cluster grew again' },
 ];
@@ -89,7 +90,7 @@ function Demo({ initial, onLoaded }) {
     <Box xcss={card}>
       <Stack space="space.200">
         <Heading size="small">Try it on a real outbreak</Heading>
-        <Text>Loads three real outbreaks and their real NCBI clusters. The 2026 Salmonella Bovismorbificans outbreak from sprouted seeds is watched as it stood on 14 Feb 2026, the day before Irish isolates matched it, then caught up to today: each change since becomes a task with an owner and a due date, and the Confluence brief for that week is written. Beside it: the Sicilian tomato cluster, which still gains isolates most weeks, and a US sprouts investigation that was closed in 2025 and whose cluster grew again a year later. It takes about a minute.</Text>
+        <Text>{`Loads three real outbreaks and their real NCBI clusters. The 2026 Salmonella Bovismorbificans outbreak from sprouted seeds is watched as it stood on 14 Feb 2026, the day before Irish isolates matched it, then caught up to today: each change since becomes a task with an owner and a due date${BRIEF ? ', and the Confluence brief for that week is written' : ''}. Beside it: the Sicilian tomato cluster, which still gains isolates most weeks, and a US sprouts investigation that was closed in 2025 and whose cluster grew again a year later. It takes about a minute.`}</Text>
         {!started && initial && initial.key ? <Text>{`Loaded on ${longDate(initial.at)}: ${initial.key}. Loading it again is safe: it never raises the same tasks twice, and it brings the Teamwork Graph up to date.`}</Text> : null}
         <Inline space="space.150" alignBlock="center">
           <Button appearance="primary" onClick={run} isDisabled={running}>{running ? 'Loading' : 'Load the demo investigation'}</Button>

@@ -10,6 +10,7 @@ import ForgeReconciler, {
 } from '@forge/react';
 import { invoke, router, view } from '@forge/bridge';
 import { replay } from '../watch/replay.js';
+import { BRIEF } from '../features.js';
 
 const N_OPTIONS = [0, 1, 2, 3, 5, 10].map((n) => ({ label: `${n} SNP${n === 1 ? '' : 's'}`, value: n }));
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -264,9 +265,11 @@ function Replay({ members, n, events, brief, version, since }) {
               <Text size="small" color="color.text.subtle">SNP distances: from the tree NCBI publishes now. The tree NCBI published that day may have placed some isolates differently.</Text>
               <Text size="small" color="color.text.subtle">{`Tasks: what Cluster Watch's rules raise for this change, worked out now${since && s.date < since.slice(0, 10) ? '. Cluster Watch was not watching this cluster that day' : ''}.`}</Text>
             </Stack>
-            <Inline space="space.100">
-              <Button appearance="default" onClick={() => brief.write(s.date)} isDisabled={brief.writing}>{brief.writing === s.date ? 'Writing the brief' : `Write the brief for the week to ${longDate(s.date)}`}</Button>
-            </Inline>
+            {BRIEF ? (
+              <Inline space="space.100">
+                <Button appearance="default" onClick={() => brief.write(s.date)} isDisabled={brief.writing}>{brief.writing === s.date ? 'Writing the brief' : `Write the brief for the week to ${longDate(s.date)}`}</Button>
+              </Inline>
+            ) : null}
           </Stack>
         </Box>
       )}
@@ -746,14 +749,14 @@ function Panel() {
         </Box>
         <Inline space="space.100">
           <Button appearance="primary" onClick={checkNow} isDisabled={checking}>{checking ? 'Checking NCBI' : 'Check now'}</Button>
-          <Button onClick={() => writeBriefFor(null)} isDisabled={!!writing}>{writing === 'now' ? 'Writing the brief' : "Write this week's brief"}</Button>
+          {BRIEF ? <Button onClick={() => writeBriefFor(null)} isDisabled={!!writing}>{writing === 'now' ? 'Writing the brief' : "Write this week's brief"}</Button> : null}
           <Button appearance="subtle" onClick={() => setEditing(true)}>Change watch</Button>
         </Inline>
       </Inline>
 
       {checkResult ? <CheckResult res={checkResult} /> : null}
-      <BriefResult res={briefResult} />
-      {data.brief && !briefResult ? (
+      {BRIEF ? <BriefResult res={briefResult} /> : null}
+      {BRIEF && data.brief && !briefResult ? (
         <Inline space="space.100" alignBlock="center" shouldWrap>
           <Text size="small" color="color.text.subtle">Latest weekly brief:</Text>
           <Link href={data.brief.url} openNewTab>{data.brief.title}</Link>
