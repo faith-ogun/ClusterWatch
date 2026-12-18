@@ -104,7 +104,7 @@ connector connected before the demo and again after it.
 | Jira | A panel on each investigation (Action required, watch form, four figures, growth chart, distance-from-index chart, isolate table, task list, and the Replay and Memory tabs), an admin page for roles, the demo loader and the graph sync, and subtasks with owners, due dates and priorities |
 | Confluence | One weekly brief per investigation, written as the app, rebuilt in place |
 | Teamwork Graph | A connector that writes one document per cluster version and one per isolate, associated with the investigations that watch them. Publishing runs apart from monitoring: on connecting, on every check, on demo reload and every five minutes until the graph has accepted every isolate. Only objects the graph lists as accepted count; refused ones are recorded with the graph's reason and retried. The panel reads each document's index status, the Memory tab and the agent read documents back |
-| Rovo | An agent with seven actions, the same seven offered to MCP clients as tools |
+| Rovo | An agent with seven actions, the same seven offered to MCP clients as tools, and a Rovo skill (`skills/cluster-watch/SKILL.md`) that teaches the agent, and any MCP client that reads Agent Skills, which tool answers which question and how to draft for a task naming only its own isolates and the investigation's index isolates |
 | Engine | An hourly check, a five-minute graph sync, a release walker that cannot miss a change inside NCBI's thirty-day window, and a diff that turns version differences into tasks |
 | NCBI reader | Gzip, tar, BER-encoded ASN.1 and Newick parsers written for this app, with no dependencies, so a 4.3 MB cluster archive is read inside Forge |
 | Storage | Forge key-value store: watches, what each investigation has seen, its isolate history, settings, and one cached cluster per NCBI release |
@@ -190,6 +190,7 @@ src/
   engine.js      the hourly check across every watched investigation
   demo.js        the one-button demo: three real outbreaks
 test/            regression tests: diff into tasks, no duplicate tasks, graph accounting, the loader, the draft check
+skills/cluster-watch/SKILL.md   the Rovo skill: which tool answers which question, and how to draft
 docs/SETUP.md    the judge's path, two minutes
 scripts/         the Forge CLI wrapper and the data verifier
 ```
