@@ -1,6 +1,8 @@
 # Setting up Cluster Watch
 
-About two minutes on an Atlassian Cloud site with Jira. Confluence (for the weekly brief) and Rovo (for the agent) are optional but show the whole app. You need to be a site admin.
+About two minutes on an Atlassian Cloud site with Jira. Confluence (for the weekly brief) and Rovo (for the agent, search and the MCP tools) are optional but show the whole app. You need to be a site admin.
+
+Rovo comes with Jira Standard, Premium and Enterprise, not Jira Free, and an admin turns it on for the organisation. On 18 Dec 2026 a new Standard trial had not shown Rovo after half an hour, so allow time after a plan change. Without Rovo, everything except the agent, Rovo Search and the MCP tools works.
 
 ## 1. Install
 
@@ -37,11 +39,12 @@ Loading it again is safe: it reuses the space and the investigations, never rais
 - **The Cluster Watch panel** on the investigation: **Action required** at the top (the most urgent open task, its owner and next step, with **Open task** and **Review evidence**), then the cluster, the isolates within 2 SNPs of the index isolates, the countries, and the tasks with owners and due dates. Under the cluster name, the Teamwork Graph line says how many isolates the graph has accepted and the index status of the cluster version and of each index isolate; **Refresh** asks again.
 - **Replay**: steps through 2026 day by day, showing the tasks Cluster Watch would have raised on each date beside the outbreak reports, and where each day comes from. The Irish-UK match was in NCBI on 15 Feb; Ireland's first EpiPulse report, which opened the European alert, came on 16 Apr.
 - **Memory**: every version of the cluster the investigation has seen, each saved version read back from the Teamwork Graph, and a comparison of any two: the isolates that joined, the tasks they raised, and whether the graph's copy matches. The 14 Feb starting point is marked as rebuilt from NCBI's dates, not a saved copy.
-- **Assign a task to the agent**: open a Cluster Watch task (for example OI-4, "First isolate from Canada"), press **Agents** in the work item's header and choose **Cluster Watch**. The first time, Jira asks to enable the agent for work items: press **Enable**. The agent gathers the evidence and drafts the owner's message, then waits; review the draft, press **Confirm selected**, and it is saved on the task as a comment from Cluster Watch.
+- **Assign a task to the agent** (needs Rovo): open a Cluster Watch task, for example "First isolate from Canada: contact Canada's national focal point" (keys differ from site to site), press **Agents** in the work item's header and choose **Cluster Watch**. The first time, Jira asks to enable the agent for work items: press **Enable**. The agent gathers the evidence and drafts the owner's message, then waits; review the draft, press **Confirm selected**, and it is saved on the task as a comment from Cluster Watch. **Cancel** posts nothing. Whoever runs the agent confirms, and that can be anyone who can see the task, not only its owner: the comment is a draft for the owner to check and send. If a draft names an isolate the task does not list, Cluster Watch refuses it and the agent has to correct it first.
 - **Check now**: reads NCBI now and raises tasks for anything new.
 - **Write this week's brief**: rebuilds the Confluence brief.
-- **MCP**: in Atlassian Administration, Apps, Sites, your site, Connected apps, Cluster Watch, press **Enable tools** under Tools. An MCP client (for example Claude, as a custom connector) then connects to `https://mcp.atlassian.com/forge/46f13a2b-a586-4722-99d6-b9ce0cdcbccf` and signs in to Atlassian.
-- **Ask Rovo**: choose the **Cluster Watch** agent and try "Which investigations has ERR16669653 touched?" or "What changed on the sprouted seeds investigation since 1 August 2026?".
+- **Search** (needs Rovo): type `SRR38854048` in Jira's search box and choose the row that searches all apps. Cluster Watch's own documents appear under **NCBI Pathogen Detection**, beside the Jira tasks and the brief. A document becomes searchable a few minutes after the graph accepts it (about 8 minutes on 17 Dec 2026).
+- **MCP** (needs Rovo): in Atlassian Administration, Apps, Sites, your site, Connected apps, Cluster Watch, press **Enable tools** under Tools. An MCP client (for example Claude, as a custom connector) then connects to `https://mcp.atlassian.com/forge/46f13a2b-a586-4722-99d6-b9ce0cdcbccf` and signs in to Atlassian. Then ask it, for example, which investigations ERR16669653 has touched.
+- **Ask Rovo** (needs Rovo): choose the **Cluster Watch** agent and try "Which investigations has ERR16669653 touched?" or "What changed on the sprouted seeds investigation since 1 August 2026?".
 - **Settings** (where you loaded the demo): choose who owns each kind of task. Saving assigns the open tasks that have no owner.
 
 ## Watch your own cluster
