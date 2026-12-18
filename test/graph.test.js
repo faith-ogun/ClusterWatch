@@ -37,6 +37,7 @@ mock.module(new URL('../src/panel/data.js', import.meta.url).href, {
   namedExports: {
     allWatches: async () => [{ issueKey: 'OI-2', watch: { pds: watched.base, indexRuns: ['SRR1000003'], n: 2 } }],
     clusterKey: (b) => `cluster:${b}`, historyKey: (k) => `history:${k}`, seenKey: (k) => `seen:${k}`, getWatch: async () => null,
+    groupOf: (w) => (w && w.group) || 'Salmonella',
     loadCluster: async () => watched,
   },
 });

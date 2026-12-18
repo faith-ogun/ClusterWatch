@@ -9,7 +9,10 @@ import { readClusterArchive } from '../ncbi/archive.js';
 import { fetchArchive, findClusterVersion, latestRelease, readDescriptor } from '../ncbi/ftp.js';
 import { compact, shapePanel } from './shape.js';
 
+// NCBI publishes one folder per organism group under Results/. A watch carries its own group;
+// watches saved before groups were a choice have none, and are Salmonella.
 export const GROUP = 'Salmonella';
+export const groupOf = (watch) => (watch && watch.group) || GROUP;
 const PDS_RE = /^PDS\d{9}(\.\d+)?$/;
 const RUN_RE = /^[SED]RR\d{6,}$/;
 
@@ -57,23 +60,40 @@ export async function getWatch(issueKey) {
 }
 
 // The current version of a cluster, from the cache when it is from the latest release.
-export async function loadCluster(pds, { versionHint } = {}) {
+export async function loadCluster(pds, { versionHint, group = GROUP } = {}) {
   const base = pds.split('.')[0];
-  const release = await latestRelease(fetch, GROUP);
+  const release = await latestRelease(fetch, group);
   const cached = await kvs.get(clusterKey(base));
   if (cached && cached.release === release) return { ...cached, fromCache: true };
   const knownVersion = cached ? Number(cached.version.split('.')[1]) : null;
   const hint = knownVersion || versionHint || Number(pds.split('.')[1]) || 1;
-  const version = await findClusterVersion(fetch, GROUP, release, base, hint);
-  const raw = readClusterArchive(await fetchArchive(fetch, GROUP, release, version));
-  const descriptor = await readDescriptor(fetch, GROUP, release).catch(() => null);
+  const version = await findClusterVersion(fetch, group, release, base, hint);
+  const raw = readClusterArchive(await fetchArchive(fetch, group, release, version));
+  const descriptor = await readDescriptor(fetch, group, release).catch(() => null);
   const entry = {
-    base, version, release, group: GROUP, fetchedAt: new Date().toISOString(),
+    base, version, release, group, fetchedAt: new Date().toISOString(),
     clustersPublished: descriptor ? descriptor.clustersPublished : null,
     newick: raw.newick, members: raw.members.map(compact),
   };
   await kvs.set(clusterKey(base), entry);
   return { ...entry, fromCache: false };
+}
+
+// The cluster as one named release held it, for a check that has releases to catch up on. Read
+// from that release's own folder and not cached: the cache holds the current version only.
+export async function loadClusterAt(pds, release, { group = GROUP, versionHint } = {}) {
+  const base = pds.split('.')[0];
+  const version = await findClusterVersion(fetch, group, release, base, versionHint || Number(pds.split('.')[1]) || 1);
+  const raw = readClusterArchive(await fetchArchive(fetch, group, release, version));
+  return {
+    base, version, release, group, fetchedAt: new Date().toISOString(), clustersPublished: null,
+    newick: raw.newick, members: raw.members.map(compact),
+  };
+}
+
+// What an investigation has already been told about, for the engine's release walk.
+export async function getSeen(issueKey) {
+  return (await kvs.get(seenKey(issueKey))) || null;
 }
 
 function parseRuns(input) {
@@ -131,7 +151,7 @@ export async function getPanel(issueKey) {
   let stale = null;
   let retired = false;
   try {
-    cluster = await loadCluster(watch.pds);
+    cluster = await loadCluster(watch.pds, { group: groupOf(watch) });
   } catch (e) {
     cluster = await kvs.get(clusterKey(watch.pds));
     stale = e.message;

@@ -1,7 +1,9 @@
 // Finds which watched clusters changed in the NCBI releases published since the last check.
-// NCBI keeps every release folder for 30 days, so a check that missed a day (or a week) still
-// sees every change: it walks each release newer than the last one seen and reads its list of
-// new isolates (a few KB), never the 850 MB metadata file.
+// NCBI publishes a release most days and keeps one a day for 30 days, then one a week for six
+// months, one a month for six months and one a year, so a check that missed a day, or a week,
+// still sees every change it kept: this walks each release newer than the last one seen and reads
+// its list of new isolates (about 40 KB), never the 850 MB metadata file. Further back than the
+// daily window the kept releases no longer form a chain, which is the limit of the catch-up.
 
 import { listReleases, readNewIsolates } from '../ncbi/ftp.js';
 

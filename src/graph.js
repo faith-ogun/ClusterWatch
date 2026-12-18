@@ -5,7 +5,7 @@
 
 import { graph } from '@forge/teamwork-graph';
 import { kvs } from '@forge/kvs';
-import { allWatches, clusterKey, getWatch, historyKey, loadCluster, seenKey } from './panel/data.js';
+import { allWatches, clusterKey, getWatch, groupOf, historyKey, loadCluster, seenKey } from './panel/data.js';
 import { expand } from './panel/shape.js';
 
 const CONNECTION_KEY = 'graph:connectionId';
@@ -195,7 +195,7 @@ async function firstRuns(watches) {
 
 async function syncGroup(pds, watches, { cluster, deadline, retry }) {
   try {
-    const c = cluster || (await kvs.get(clusterKey(pds))) || (await loadCluster(pds));
+    const c = cluster || (await kvs.get(clusterKey(pds))) || (await loadCluster(pds, { group: groupOf(watches[0] && watches[0].watch) }));
     return await syncCluster(c, { issueKeys: watches.map((w) => w.issueKey), first: await firstRuns(watches), deadline, retry });
   } catch (e) {
     const error = String(e.message || e);

@@ -6,7 +6,7 @@
 import api, { route } from '@forge/api';
 import { kvs } from '@forge/kvs';
 import { annotate, countryName, diffVersions, tasksFor } from './diff.js';
-import { getWatch, loadCluster, recordHistory, seenKey, setBaseline } from '../panel/data.js';
+import { getWatch, groupOf, loadCluster, loadClusterAt, recordHistory, seenKey, setBaseline } from '../panel/data.js';
 import { getSettings } from '../settings.js';
 import { expand } from '../panel/shape.js';
 import { syncWatch } from '../graph.js';
@@ -18,6 +18,11 @@ const ROLLED_UP = new Set(['growth', 'metadata']);
 // The names are matched against what the space actually allows; an unmatched name is left off.
 const PRIORITY = { reopened: 'High', 'new-country': 'High', 'first-non-clinical': 'High', growth: 'Medium', metadata: 'Low' };
 const openKey = (issueKey, kind) => `open:${issueKey}:${kind}`;
+// What a check is part way through, so a run interrupted after Jira created a task but before the
+// seen state was saved does not raise that task again when the check is retried.
+const pendingKey = (issueKey) => `pending:${issueKey}`;
+const taskId = (task) => `${task.kind}${task.country ? `:${task.country}` : ''}`;
+const releaseNumber = (pdg) => (pdg ? Number(String(pdg).split('.')[1]) : null);
 
 
 const text = (t, marks) => ({ type: 'text', text: t, ...(marks ? { marks } : {}) });
@@ -198,14 +203,124 @@ export async function backfillPriorities(issueKey) {
   return { issueKey, updated: done, allowed: Object.keys(priorities), seen: (found.issues || []).length };
 }
 
-// Checks one investigation. cluster may be passed in when several investigations watch it.
+// The versions an investigation missed: NCBI releases newer than the one it last saw that hold
+// isolates the current version no longer has. Without this, an isolate that joined the cluster in
+// one release and left in the next would never be seen, because a check reads the latest release
+// only. `missed` comes from the engine's release walk ([{ target, release }]); each release that
+// holds such an isolate is read from its own folder, oldest first. A release NCBI has already
+// pruned, or one it cannot serve, is logged and skipped: the check carries on with the rest.
+export async function missedVersions(issueKey, watch, { current, seen, missed, limit = 5 }) {
+  const here = new Set(current.members.map((m) => m.t));
+  const gone = (missed || []).filter((t) => !here.has(t.target));
+  if (!gone.length) return [];
+  // Only releases this investigation has not seen and that came before the current one: a release
+  // it has already been told about must never be read again, or its isolates would be raised twice.
+  const after = releaseNumber(seen.release);
+  if (after == null) return [];
+  const releases = [...new Set(gone.map((t) => t.release))]
+    .filter((r) => releaseNumber(r) > after && releaseNumber(r) < releaseNumber(current.release))
+    .sort((a, b) => releaseNumber(a) - releaseNumber(b))
+    .slice(-limit);
+  const out = [];
+  for (const release of releases) {
+    try {
+      const version = await loadClusterAt(watch.pds, release, { group: groupOf(watch), versionHint: Number(String(seen.version || '').split('.')[1]) || undefined });
+      if (version.version !== current.version) out.push(version);
+    } catch (e) {
+      console.log(JSON.stringify({ check: 'missed release skipped', issueKey, release, error: String(e.message || e).slice(0, 200) }));
+    }
+  }
+  return out;
+}
+
+// One version of the cluster against what the investigation has been told so far: the tasks it
+// raises, the comment, the memory entry and the new seen state, then the Teamwork Graph. An
+// intermediate version publishes its own document to the graph and leaves the isolates to the
+// check's last version, which is the one the panel and the agent read.
+async function applyVersion(issueKey, watch, current, { seen, deadline, last }) {
+  const before = new Set(seen.targets);
+  const members = annotate({ members: current.members.map(expand), newick: current.newick }, watch.indexRuns);
+  const prev = members.filter((m) => before.has(m.target_acc));
+  const d = diffVersions({ prev, next: members, withinSnps: watch.n });
+  const nowTargets = new Set(current.members.map((m) => m.t));
+  const removed = seen.targets.filter((t) => !nowTargets.has(t));
+  const at = new Date().toISOString();
+  const next = { version: current.version, release: current.release, asOf: null, targets: current.members.map((m) => m.t), at };
+  const graphDeadline = last ? deadline : Date.now();
+  const stored = await kvs.get(pendingKey(issueKey));
+
+  if (d.added === 0) {
+    // A new version with nothing new still goes in the memory, so every version seen can be compared.
+    if (seen.version !== current.version) await recordHistory(issueKey, { kind: 'change', version: current.version, release: current.release, at, added: [], removed, tasks: [] });
+    await kvs.set(seenKey(issueKey), { ...seen, ...next });
+    if (stored && stored.version === current.version) await kvs.delete(pendingKey(issueKey));
+    return { seen: next, added: 0, raised: [], graph: await syncWatch(issueKey, { cluster: current, deadline: graphDeadline }) };
+  }
+
+  // A record of this version's work, written before any task and removed once the seen state is
+  // saved. A retry of the same version reuses the keys it already created.
+  const resume = stored && stored.version === current.version && stored.release === current.release && stored.added === d.added ? stored : null;
+  const record = resume || { version: current.version, release: current.release, added: d.added, done: {}, at };
+  await kvs.set(pendingKey(issueKey), record);
+
+  const issue = await jira(route`/rest/api/3/issue/${issueKey}?fields=status,project`);
+  const closed = issue.fields.status.statusCategory.key === 'done';
+  const roles = (await getSettings()).roles;
+  const tasks = tasksFor(d, { investigationClosed: closed });
+  const raised = [];
+  for (const task of tasks) {
+    const id = taskId(task);
+    if (record.done[id]) {
+      raised.push({ key: record.done[id], kind: task.kind, resumed: true });
+      continue;
+    }
+    const r = await raiseTask({ issue, task, d, watch, cluster: current, roles });
+    record.done[id] = r.key;
+    await kvs.set(pendingKey(issueKey), record);
+    raised.push(r);
+  }
+
+  if (!record.commented) {
+    const countries = Object.entries(d.byCountry).sort((a, b) => b[1] - a[1]).map(([c, k]) => `${countryName(c)} ${k}`).join(', ');
+    const since = seen.version ? `since ${seen.version}` : seen.asOf ? `since ${seen.asOf}` : 'since the last check';
+    await jira(route`/rest/api/3/issue/${issueKey}/comment`, {
+      method: 'POST',
+      body: JSON.stringify({ body: doc(
+        para(text('Cluster Watch: ', [{ type: 'strong' }]), link(current.version, browserUrl(current.version)), text(` (NCBI release ${current.release}) has ${d.added} new isolate${d.added === 1 ? '' : 's'} ${since}: ${countries}. ${d.addedWithin} within ${watch.n} SNP${watch.n === 1 ? '' : 's'} of an index isolate; the cluster now holds ${d.total}.`)),
+        para(text(raised.length ? `Tasks: ${raised.map((r) => `${r.key}${r.updated ? ' (updated)' : ''}`).join(', ')}.` : 'No task: the new isolates are further than the SNP threshold from the index isolates.')),
+      ) }),
+    });
+    record.commented = true;
+    await kvs.set(pendingKey(issueKey), record);
+  }
+
+  if (!record.history) {
+    await recordHistory(issueKey, {
+      kind: 'change', version: current.version, release: current.release, at,
+      added: current.members.filter((m) => !before.has(m.t)), removed, tasks: raised.map((r) => r.key),
+    });
+    record.history = true;
+    await kvs.set(pendingKey(issueKey), record);
+  }
+
+  await kvs.set(seenKey(issueKey), next);
+  await kvs.delete(pendingKey(issueKey));
+  // Last, so a slow graph can never cost the record above and raise the same tasks twice.
+  const graph = await syncWatch(issueKey, { cluster: current, deadline: graphDeadline });
+  return { seen: next, added: d.added, raised, graph };
+}
+
+// Checks one investigation. cluster may be passed in when several investigations watch it, and
+// clusterError when reading it already failed, so a retired cluster is reported on the
+// investigation rather than failing again every hour. missed carries the engine's release walk.
 // deadline bounds the Teamwork Graph sync that ends every check; what it leaves, the next sync finishes.
-export async function checkInvestigation(issueKey, { cluster, deadline } = {}) {
+export async function checkInvestigation(issueKey, { cluster, clusterError, missed, deadline } = {}) {
   const watch = await getWatch(issueKey);
   if (!watch) return { issueKey, skipped: 'no watch' };
   let current;
   try {
-    current = cluster || (await loadCluster(watch.pds));
+    if (clusterError) throw clusterError;
+    current = cluster || (await loadCluster(watch.pds, { group: groupOf(watch) }));
   } catch (e) {
     if (e.code !== 'cluster-missing') throw e;
     const raised = await raiseRetired(issueKey, watch, String(e.message || e));
@@ -214,42 +329,20 @@ export async function checkInvestigation(issueKey, { cluster, deadline } = {}) {
   const seen = await kvs.get(seenKey(issueKey));
   if (!seen) return { issueKey, baseline: await setBaseline(issueKey, current) };
 
-  const before = new Set(seen.targets);
-  const members = annotate({ members: current.members.map(expand), newick: current.newick }, watch.indexRuns);
-  const prev = members.filter((m) => before.has(m.target_acc));
-  const d = diffVersions({ prev, next: members, withinSnps: watch.n });
-  const nowTargets = new Set(current.members.map((m) => m.t));
-  const removed = seen.targets.filter((t) => !nowTargets.has(t));
-  if (d.added === 0) {
-    // A new version with nothing new still goes in the memory, so every version seen can be compared.
-    if (seen.version !== current.version) await recordHistory(issueKey, { kind: 'change', version: current.version, release: current.release, at: new Date().toISOString(), added: [], removed, tasks: [] });
-    await kvs.set(seenKey(issueKey), { ...seen, version: current.version, release: current.release, asOf: null, targets: current.members.map((m) => m.t), at: new Date().toISOString() });
-    return { issueKey, version: current.version, added: 0, graph: await syncWatch(issueKey, { cluster: current, deadline }) };
-  }
-
-  const issue = await jira(route`/rest/api/3/issue/${issueKey}?fields=status,project`);
-  const closed = issue.fields.status.statusCategory.key === 'done';
-  const roles = (await getSettings()).roles;
-  const tasks = tasksFor(d, { investigationClosed: closed });
+  const earlier = await missedVersions(issueKey, watch, { current, seen, missed });
+  let state = seen;
   const raised = [];
-  for (const task of tasks) raised.push(await raiseTask({ issue, task, d, watch, cluster: current, roles }));
-
-  const countries = Object.entries(d.byCountry).sort((a, b) => b[1] - a[1]).map(([c, k]) => `${countryName(c)} ${k}`).join(', ');
-  const since = seen.version ? `since ${seen.version}` : seen.asOf ? `since ${seen.asOf}` : 'since the last check';
-  await jira(route`/rest/api/3/issue/${issueKey}/comment`, {
-    method: 'POST',
-    body: JSON.stringify({ body: doc(
-      para(text('Cluster Watch: ', [{ type: 'strong' }]), link(current.version, browserUrl(current.version)), text(` (NCBI release ${current.release}) has ${d.added} new isolate${d.added === 1 ? '' : 's'} ${since}: ${countries}. ${d.addedWithin} within ${watch.n} SNP${watch.n === 1 ? '' : 's'} of an index isolate; the cluster now holds ${d.total}.`)),
-      para(text(raised.length ? `Tasks: ${raised.map((r) => `${r.key}${r.updated ? ' (updated)' : ''}`).join(', ')}.` : 'No task: the new isolates are further than the SNP threshold from the index isolates.')),
-    ) }),
-  });
-
-  await recordHistory(issueKey, {
-    kind: 'change', version: current.version, release: current.release, at: new Date().toISOString(),
-    added: current.members.filter((m) => !before.has(m.t)), removed, tasks: raised.map((r) => r.key),
-  });
-  await kvs.set(seenKey(issueKey), { version: current.version, release: current.release, asOf: null, targets: current.members.map((m) => m.t), at: new Date().toISOString() });
-  // Last, so a slow graph can never cost the record above and raise the same tasks twice.
-  const graph = await syncWatch(issueKey, { cluster: current, deadline });
-  return { issueKey, version: current.version, added: d.added, raised, graph };
+  const caughtUp = [];
+  let added = 0;
+  let graph = null;
+  for (const version of [...earlier, current]) {
+    const last = version === current;
+    const step = await applyVersion(issueKey, watch, version, { seen: state, deadline, last });
+    state = step.seen;
+    added += step.added;
+    raised.push(...step.raised);
+    graph = step.graph;
+    if (!last) caughtUp.push({ version: version.version, release: version.release, added: step.added, tasks: step.raised.map((r) => r.key) });
+  }
+  return { issueKey, version: current.version, added, raised, graph, ...(caughtUp.length ? { caughtUp } : {}) };
 }
