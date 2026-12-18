@@ -28,7 +28,7 @@ export function replay(members, { withinSnps = 2, events = [] } = {}) {
     });
     prev = next;
   }
-  for (const e of events) steps.push({ kind: 'event', date: e.date, label: e.label });
+  for (const e of events) steps.push({ kind: 'event', date: e.date, label: e.label, source: e.source });
   steps.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.kind === 'change' ? -1 : 1));
 
   const firstMatch = steps.find((s) => s.kind === 'change' && s.isolates.some((i) => s.newCountries.includes(i.country) && i.snps != null && i.snps <= withinSnps) && s.date > days[0]);

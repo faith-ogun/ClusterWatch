@@ -160,7 +160,7 @@ function stepLabel(s) {
   return s.kind === 'event' ? `${longDate(s.date)} · outbreak report` : `${longDate(s.date)} · +${plural(s.added, 'isolate')}`;
 }
 
-function Replay({ members, n, events, brief }) {
+function Replay({ members, n, events, brief, version, since }) {
   const { steps, gap } = useMemo(() => replay(forReplay(members), { withinSnps: n, events }), [members, n, events]);
   const [at, setAt] = useState(0);
   if (!steps.length) return <Text>This cluster has fewer than two isolates, so there is nothing to replay yet.</Text>;
@@ -192,7 +192,10 @@ function Replay({ members, n, events, brief }) {
 
       {s.kind === 'event' ? (
         <SectionMessage appearance="warning" title={`Outbreak report, ${longDate(s.date)}`}>
-          <Text>{s.label}</Text>
+          <Stack space="space.100">
+            <Text>{s.label}</Text>
+            <Text size="small">{`Source: ${s.source || 'entered with the watch'}. That day NCBI held ${plural(members.filter((m) => m.added && m.added <= s.date).length, 'isolate')} of this cluster.`}</Text>
+          </Stack>
         </SectionMessage>
       ) : (
         <Box xcss={tile}>
@@ -211,7 +214,7 @@ function Replay({ members, n, events, brief }) {
               }))}
               rowsPerPage={5}
             />
-            <Text weight="medium">{s.tasks.length ? 'Tasks Cluster Watch raises on this investigation' : 'No task'}</Text>
+            <Text weight="medium">{s.tasks.length ? 'Tasks Cluster Watch raises for this change' : 'No task'}</Text>
             {s.tasks.length ? (
               <Stack space="space.100">
                 {s.tasks.map((t, k) => (
@@ -225,13 +228,116 @@ function Replay({ members, n, events, brief }) {
             ) : (
               <Text color="color.text.subtle">{`The new isolates are more than ${plural(n, 'SNP')} from the index isolates.`}</Text>
             )}
+            <Stack space="space.050">
+              <Text size="small" weight="medium">Where this day comes from</Text>
+              <Text size="small" color="color.text.subtle">{`Isolates: NCBI's current file for ${version}, each dated by the day NCBI first saw it; that day NCBI held ${plural(s.total, 'isolate')} of this cluster. Rebuilt from today's file, not a copy saved that day: saved copies are on the Memory tab.`}</Text>
+              <Text size="small" color="color.text.subtle">SNP distances: from the tree NCBI publishes now. The tree NCBI published that day may have placed some isolates differently.</Text>
+              <Text size="small" color="color.text.subtle">{`Tasks: what Cluster Watch's rules raise for this change, worked out now${since && s.date < since.slice(0, 10) ? '. Cluster Watch was not watching this cluster that day' : ''}.`}</Text>
+            </Stack>
             <Inline space="space.100">
               <Button appearance="default" onClick={() => brief.write(s.date)} isDisabled={brief.writing}>{brief.writing === s.date ? 'Writing the brief' : `Write the brief for the week to ${longDate(s.date)}`}</Button>
             </Inline>
           </Stack>
         </Box>
       )}
-      <Text size="small" color="color.text.subtlest">Rebuilt from the date NCBI first saw each isolate. On 9 Dec 2026 this matched all four snapshots NCBI still keeps of this cluster (1 Feb, 1 Mar, 5 Apr and 3 May 2026).</Text>
+      <Text size="small" color="color.text.subtlest">{version.startsWith('PDS000253857.')
+        ? 'Rebuilt from the date NCBI first saw each isolate. Checked on 9 Dec 2026: rebuilt this way, the cluster matched all four snapshots NCBI still keeps of it (1 Feb, 1 Mar, 5 Apr and 3 May 2026).'
+        : 'Rebuilt from the date NCBI first saw each isolate, in the cluster file NCBI publishes now.'}</Text>
+    </Stack>
+  );
+}
+
+// What the investigation had seen after each entry of its record.
+function memberships(entries) {
+  const now = new Map();
+  return entries.map((e) => {
+    if (e.kind === 'baseline') now.clear();
+    for (const m of e.added) now.set(m.t, m);
+    for (const t of e.removed) now.delete(t);
+    return new Map(now);
+  });
+}
+
+function sourceOf(e, copy, connected) {
+  if (e.asOf) return ['moved', 'Rebuilt from NCBI dates'];
+  if (copy && copy.found) return ['success', 'Saved in the Teamwork Graph'];
+  if (!connected) return ['default', 'Cluster Watch record only'];
+  return copy && copy.error ? ['default', 'The graph did not answer'] : ['inprogress', 'Not in the graph yet'];
+}
+
+// The Memory tab: every version this investigation has seen, as recorded when it saw it, with
+// each saved version read back from the Teamwork Graph, and any two compared.
+function Memory() {
+  const [m, setM] = useState(null);
+  const [pick, setPick] = useState(null);
+  useEffect(() => {
+    invoke('memory').then(setM).catch((e) => setM({ error: String(e && e.message ? e.message : e) }));
+  }, []);
+  const sets = useMemo(() => (m && m.entries ? memberships(m.entries) : []), [m]);
+  if (!m) return <Inline space="space.100" alignBlock="center"><Spinner size="small" /><Text>Reading the memory back from the Teamwork Graph</Text></Inline>;
+  if (m.error) return <SectionMessage appearance="error" title="The memory could not be read"><Text>{m.error}</Text></SectionMessage>;
+  const { entries, copies, connected } = m;
+  if (!entries.length) return <Text>Cluster Watch has not recorded a version of this cluster yet. Its first check records one.</Text>;
+  const label = (e, i) => `${longDate(e.at)} · ${e.version}${e.asOf ? ` as of ${longDate(e.asOf)}` : ''} · ${plural(sets[i].size, 'isolate')}`;
+  const options = entries.map((e, i) => ({ label: label(e, i), value: i }));
+  const [from, to] = pick || [0, entries.length - 1];
+  const lo = Math.min(from, to);
+  const hi = Math.max(from, to);
+  const added = [...sets[hi].values()].filter((x) => !sets[lo].has(x.t));
+  const left = [...sets[lo].keys()].filter((t) => !sets[hi].has(t)).length;
+  const raised = entries.slice(lo + 1, hi + 1).flatMap((e) => e.tasks);
+  const later = entries[hi];
+  const copy = copies[later.version];
+  const runs = [...sets[hi].values()].map((x) => x.r).filter(Boolean);
+  const agrees = copy && copy.runs && copy.runs.length === sets[hi].size && runs.every((r) => copy.runs.includes(r));
+  const graphSays = later.asOf
+    ? `This point was rebuilt from NCBI's dates, so the graph holds no copy of it; it keeps ${later.version} as NCBI published it.`
+    : copy && copy.found
+      ? (copy.runs ? `The Teamwork Graph's copy of ${later.version}, read back just now, lists ${plural(copy.runs.length, 'isolate')}${agrees ? ', the same as Cluster Watch recorded.' : `; Cluster Watch recorded ${sets[hi].size}.`}` : `The Teamwork Graph holds ${later.version} ("${copy.displayName}"), read back just now.`)
+      : connected ? `The Teamwork Graph has no copy of ${later.version} yet${copy && copy.error ? ` (${copy.error})` : ''}.` : 'The Teamwork Graph is not connected, so only Cluster Watch\'s own record is shown.';
+  const byCountry = Object.entries(added.reduce((o, x) => ({ ...o, [x.c || 'not stated']: (o[x.c || 'not stated'] || 0) + 1 }), {})).sort((a, b) => b[1] - a[1]).map(([c, k]) => `${c} ${k}`).join(', ');
+
+  return (
+    <Stack space="space.200">
+      <Text>Each version of the cluster this investigation has seen, recorded when Cluster Watch saw it. Saved versions are read back from the Teamwork Graph, which keeps them after NCBI drops a version at 30 days. A starting point rewound to an earlier date is rebuilt from NCBI's dates, as on the Replay tab, and is marked so.</Text>
+      {!connected ? <SectionMessage appearance="information" title="The Teamwork Graph is not connected"><Text>This is Cluster Watch's own record. An admin connects "NCBI Pathogen Detection" in Atlassian Administration, Connected apps, and each version is then saved there and read back here.</Text></SectionMessage> : null}
+      <DynamicTable
+        head={{ cells: [{ key: 'seen', content: 'Seen' }, { key: 'version', content: 'Cluster version' }, { key: 'size', content: 'Isolates' }, { key: 'change', content: 'Change' }, { key: 'tasks', content: 'Tasks' }, { key: 'source', content: 'Where it comes from' }] }}
+        rows={entries.map((e, i) => ({ e, i })).reverse().map(({ e, i }) => {
+          const src = sourceOf(e, copies[e.version], connected);
+          return {
+            key: `${i}`,
+            cells: [
+              { key: 'seen', content: longDate(e.at) },
+              { key: 'version', content: e.asOf ? `${e.version} as of ${longDate(e.asOf)}` : <Link href={browserUrl(e.version)} openNewTab>{e.version}</Link> },
+              { key: 'size', content: String(sets[i].size) },
+              { key: 'change', content: e.kind === 'baseline' ? 'starting point' : `+${e.added.length}${e.removed.length ? `, ${e.removed.length} left` : ''}` },
+              { key: 'tasks', content: e.tasks.length ? e.tasks.join(', ') : 'none' },
+              { key: 'source', content: <Lozenge appearance={src[0]}>{src[1]}</Lozenge> },
+            ],
+          };
+        })}
+        rowsPerPage={6}
+      />
+      {entries.length > 1 ? (
+        <Box xcss={tile}>
+          <Stack space="space.150">
+            <Heading size="small">Compare two versions</Heading>
+            <Inline space="space.150" shouldWrap>
+              <Box xcss={xcss({ width: '360px' })}>
+                <Label labelFor="memory-from">From</Label>
+                <Select inputId="memory-from" options={options} value={options[from]} onChange={(o) => setPick([o.value, to])} />
+              </Box>
+              <Box xcss={xcss({ width: '360px' })}>
+                <Label labelFor="memory-to">To</Label>
+                <Select inputId="memory-to" options={options} value={options[to]} onChange={(o) => setPick([from, o.value])} />
+              </Box>
+            </Inline>
+            <Text>{lo === hi ? 'Choose two different versions.' : `${plural(added.length, 'isolate')} joined${byCountry ? ` (${byCountry})` : ''} and ${left} left between ${longDate(entries[lo].at)} and ${longDate(later.at)}. ${raised.length ? `Tasks raised: ${raised.join(', ')}.` : 'No task was raised.'}`}</Text>
+            <Text color="color.text.subtle">{graphSays}</Text>
+          </Stack>
+        </Box>
+      ) : <Text color="color.text.subtle">Compare needs two versions; the next change NCBI publishes adds one.</Text>}
     </Stack>
   );
 }
@@ -263,15 +369,29 @@ function CheckResult({ res }) {
   );
 }
 
-// Whether this cluster version is in the Teamwork Graph and findable in Rovo. Asked for after
-// the panel has drawn, so a slow graph never holds the cluster up.
+const INDEX = {
+  INDEXED: ['success', 'indexed'], NOT_INDEXED: ['inprogress', 'not indexed yet'], UNKNOWN: ['default', 'index status unknown'],
+  UNSUPPORTED_ENTITY: ['default', 'no index status for this type'], NOT_WRITTEN: ['removed', 'not accepted yet'],
+};
+const indexOf = (x) => (x && x.error ? ['default', `index status not available (${x.error})`] : INDEX[x && x.status] || INDEX.UNKNOWN);
+const final = (x) => x && (x.status === 'INDEXED' || x.status === 'UNSUPPORTED_ENTITY');
+const timeOf = (iso) => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+// Whether this investigation's cluster is in the Teamwork Graph and findable in Rovo, from the
+// graph's own answers: what it accepted, and the index status of the cluster version's document
+// and of each index isolate, reported apart. Asked after the panel has drawn; while anything is
+// still on its way it asks again a minute later, five times at most. Refresh asks now.
 function GraphStatus({ version }) {
   const [g, setG] = useState(null);
+  const [asks, setAsks] = useState(0);
+  const ask = () => invoke('graphStatus').then(setG).catch((e) => setG({ connected: true, error: String(e && e.message ? e.message : e) }));
+  useEffect(() => { ask(); }, [version]);
+  const settled = !g || !g.connected || (g.done && g.clusterAccepted && !g.refusedCount && final(g.cluster) && (g.indexIsolates || []).every(final));
   useEffect(() => {
-    let live = true;
-    invoke('graphStatus', { version }).then((r) => live && setG(r)).catch(() => live && setG({ error: 'not available' }));
-    return () => { live = false; };
-  }, [version]);
+    if (settled || asks >= 5) return undefined;
+    const t = setTimeout(() => { setAsks((k) => k + 1); ask(); }, 60000);
+    return () => clearTimeout(t);
+  }, [g]);
   if (!g) return null;
   if (!g.connected) {
     return (
@@ -281,18 +401,38 @@ function GraphStatus({ version }) {
       </Inline>
     );
   }
-  const indexed = g.status === 'INDEXED';
+  const refresh = <Button appearance="subtle" onClick={() => { setAsks(0); ask(); }}>Refresh</Button>;
+  if (g.synced === false || !g.total) {
+    return (
+      <Inline space="space.100" alignBlock="center" shouldWrap>
+        <Lozenge appearance="inprogress">Teamwork Graph: not published yet</Lozenge>
+        <Text size="small" color="color.text.subtle">{g.error ? `The graph did not answer: ${g.error}` : 'The connector is connected. This cluster is published within five minutes, or now from Sync to Teamwork Graph on the Cluster Watch settings page.'}</Text>
+        {refresh}
+      </Inline>
+    );
+  }
+  const kept = settled && final(g.cluster);
+  const head = kept ? ['success', 'Kept in the Teamwork Graph']
+    : g.refusedCount ? ['removed', `Teamwork Graph: ${plural(g.refusedCount, 'isolate')} refused`]
+      : g.pending || !g.clusterAccepted ? ['inprogress', `Teamwork Graph: ${g.accepted} of ${g.total} isolates accepted`]
+        : ['inprogress', 'Teamwork Graph: accepted, indexing'];
+  const toWrite = g.pending - g.refusedCount;
   return (
-    <Inline space="space.100" alignBlock="center" shouldWrap>
-      <Lozenge appearance={indexed ? 'success' : 'inprogress'}>{indexed ? 'Kept in the Teamwork Graph' : 'Teamwork Graph: indexing'}</Lozenge>
+    <Stack space="space.050">
+      <Inline space="space.100" alignBlock="center" shouldWrap>
+        <Lozenge appearance={head[0]}>{head[1]}</Lozenge>
+        <Text size="small" color="color.text.subtlest">{`Checked ${timeOf(g.checkedAt)}`}</Text>
+        {refresh}
+      </Inline>
+      <Text size="small" color="color.text.subtle">{`Cluster version ${g.version}: ${g.clusterAccepted ? 'accepted' : `not accepted${g.clusterError ? ` (${g.clusterError})` : ''}`}, ${indexOf(g.cluster)[1]}.`}</Text>
       <Text size="small" color="color.text.subtle">
-        {g.error
-          ? `The graph did not answer: ${g.error}`
-          : indexed
-            ? `${version} and its isolates are in the graph, so Rovo finds them by name. Kept after NCBI retires the version.`
-            : `${version} is written; Rovo can find it once indexing finishes.`}
+        {`Isolates: ${g.accepted} of ${g.total} accepted${toWrite > 0 ? `; ${toWrite} still to write, sent every five minutes` : ''}${g.refusedCount ? `; ${g.refusedCount} refused, for example ${g.refused[0].id}: ${g.refused[0].error}` : ''}.`}
       </Text>
-    </Inline>
+      <Inline space="space.100" alignBlock="center" shouldWrap>
+        <Text size="small" color="color.text.subtle">Index isolates:</Text>
+        {(g.indexIsolates || []).map((x) => <Lozenge key={x.run} appearance={indexOf(x)[0]}>{`${x.run} ${indexOf(x)[1]}`}</Lozenge>)}
+      </Inline>
+    </Stack>
   );
 }
 
@@ -315,6 +455,68 @@ function Notices({ events, members }) {
   );
 }
 
+const RANK = { highest: 0, high: 1, medium: 2, low: 3, lowest: 4 };
+const NEXT = {
+  'new-country': "Write to that country's national focal point about the isolates that joined. Assign the task to the Cluster Watch agent and it drafts the message for the owner to check.",
+  'first-non-clinical': 'Share the food or environmental isolate with the food safety lead and ask the food authority about its source.',
+  growth: 'Review the new isolates within the threshold for the line list, closest first.',
+  metadata: 'Ask the submitting lab for the missing collection dates. The Cluster Watch agent can draft the request.',
+  reopened: 'Decide whether to reopen this investigation.',
+  retired: 'Find the cluster that now holds your index isolates and change the watch.',
+};
+
+// The open task to do first: overdue before not, then by priority, then by due date.
+function mostUrgent(tasks, day = today()) {
+  const late = (t) => !!(t.due && t.due < day);
+  return (tasks || []).filter((t) => !t.done)
+    .sort((a, b) => late(b) - late(a) || (RANK[String(a.priority).toLowerCase()] ?? 9) - (RANK[String(b.priority).toLowerCase()] ?? 9) || String(a.due || '9999').localeCompare(String(b.due || '9999')))[0] || null;
+}
+
+function ActionRequired({ tasks, members, n }) {
+  const [showing, setShowing] = useState(false);
+  const top = mostUrgent(tasks);
+  if (!top) return null;
+  const overdue = !!(top.due && top.due < today());
+  const others = tasks.filter((t) => !t.done).length - 1;
+  const evidence = members.filter((m) => (top.runs || []).includes(m.run));
+  return (
+    <SectionMessage
+      appearance={overdue ? 'error' : 'warning'}
+      title={`Action required: ${top.key}`}
+      actions={[
+        <SectionMessageAction key="open" onClick={() => router.navigate(`/browse/${top.key}`)}>Open task</SectionMessageAction>,
+        <SectionMessageAction key="evidence" onClick={() => setShowing(!showing)}>{showing ? 'Hide evidence' : 'Review evidence'}</SectionMessageAction>,
+      ]}
+    >
+      <Stack space="space.100">
+        <Text weight="medium">{top.summary}</Text>
+        <Text>{`Owner: ${top.owner || `nobody yet (the ${ROLE[KIND_ROLE[top.kind]] || 'owner'})`}. Due ${top.due ? longDate(top.due) : 'with no date'}${overdue ? ', overdue' : ''}${top.priority ? `, ${top.priority} priority` : ''}.`}</Text>
+        <Text>{`Next step: ${NEXT[top.kind] || 'Open the task.'}`}</Text>
+        {others > 0 ? <Text size="small" color="color.text.subtle">{`${plural(others, 'other open task')} in the list below.`}</Text> : null}
+        {showing ? (
+          evidence.length ? (
+            <DynamicTable
+              head={{ cells: [{ key: 'run', content: 'Run' }, { key: 'country', content: 'Country' }, { key: 'added', content: 'Added to NCBI' }, { key: 'collected', content: 'Collected' }, { key: 'source', content: 'Source' }, { key: 'snps', content: 'SNPs to index' }] }}
+              rows={evidence.map((m) => ({
+                key: m.target,
+                cells: [
+                  { key: 'run', content: <Link href={runUrl(m.run)} openNewTab>{m.run}</Link> },
+                  { key: 'country', content: m.country || 'not stated' },
+                  { key: 'added', content: longDate(m.added) },
+                  { key: 'collected', content: m.collected ? longDate(m.collected) : 'not stated' },
+                  { key: 'source', content: [m.type, m.source].filter(Boolean).join(', ') || 'not stated' },
+                  { key: 'snps', content: m.snps == null ? 'n/a' : <Lozenge appearance={m.snps <= n ? 'success' : 'default'}>{String(m.snps)}</Lozenge> },
+                ],
+              }))}
+              rowsPerPage={5}
+            />
+          ) : <Text>{`${top.key} names no isolate that is still in this cluster. Open the task to read it.`}</Text>
+        ) : null}
+      </Stack>
+    </SectionMessage>
+  );
+}
+
 function Panel() {
   const [data, setData] = useState(null);
   const [n, setN] = useState(null);
@@ -324,6 +526,7 @@ function Panel() {
   const [checkResult, setCheckResult] = useState(null);
   const [writing, setWriting] = useState(null);
   const [briefResult, setBriefResult] = useState(null);
+  const [graphTick, setGraphTick] = useState(0);
 
   const writeBriefFor = async (end) => {
     setWriting(end || 'now');
@@ -341,7 +544,11 @@ function Panel() {
     const res = await invoke('checkNow').catch((e) => ({ ok: false, error: String(e && e.message ? e.message : e) }));
     setChecking(false);
     setCheckResult(res);
-    if (res && res.raised && res.raised.length) view.refresh().catch(() => {});
+    setGraphTick((t) => t + 1);
+    if (res && res.raised && res.raised.length) {
+      view.refresh().catch(() => {});
+      invoke('getPanel').then(setData).catch(() => {});
+    }
   };
 
   const load = () => {
@@ -356,7 +563,7 @@ function Panel() {
   };
   useEffect(load, []);
 
-  const view = useMemo(() => {
+  const shown = useMemo(() => {
     if (!data || !data.cluster) return null;
     const members = data.cluster.members;
     const within = members.filter((m) => m.snps != null && m.snps <= n);
@@ -430,7 +637,7 @@ function Panel() {
   }
 
   const { cluster, watch } = data;
-  const { members, within, countries, chart, newest, rings, unplaced } = view;
+  const { members, within, countries, chart, newest, rings, unplaced } = shown;
   const countryList = Object.entries(countries).sort((a, b) => b[1] - a[1]);
   const indexMembers = members.filter((m) => m.isIndex);
   const years = [...new Set(members.map((m) => (m.added || '').slice(0, 4)).filter(Boolean))].sort();
@@ -466,6 +673,7 @@ function Panel() {
 
   return (
     <Stack space="space.300">
+      <ActionRequired tasks={data.tasks} members={members} n={n} />
       <Stack space="space.100">
         <Inline space="space.100" alignBlock="center" shouldWrap>
           <Heading size="medium">{cluster.version}</Heading>
@@ -476,7 +684,7 @@ function Panel() {
           {`NCBI release ${cluster.release}${cluster.clustersPublished ? `, published ${longDate(cluster.clustersPublished)}` : ''}. `}
           <Link href={browserUrl(cluster.version)} openNewTab>Open in the NCBI Isolates Browser</Link>
         </Text>
-        <GraphStatus version={cluster.version} />
+        <GraphStatus key={`graph-${graphTick}`} version={cluster.version} />
         {data.stale ? (
           <SectionMessage appearance="warning" title={data.retired ? 'NCBI no longer publishes this cluster' : undefined}>
             <Text>{data.retired
@@ -520,6 +728,7 @@ function Panel() {
         <TabList>
           <Tab>Now</Tab>
           <Tab>{replayTitle}</Tab>
+          <Tab>Memory</Tab>
         </TabList>
         <TabPanel>
           <Box xcss={xcss({ paddingBlockStart: 'space.200', width: '100%' })}>
@@ -573,7 +782,12 @@ function Panel() {
         </TabPanel>
         <TabPanel>
           <Box xcss={xcss({ paddingBlockStart: 'space.200', width: '100%' })}>
-            <Replay members={members} n={n} events={watch.events || NO_EVENTS} brief={brief} />
+            <Replay members={members} n={n} events={watch.events || NO_EVENTS} brief={brief} version={cluster.version} since={watch.since} />
+          </Box>
+        </TabPanel>
+        <TabPanel>
+          <Box xcss={xcss({ paddingBlockStart: 'space.200', width: '100%' })}>
+            <Memory />
           </Box>
         </TabPanel>
       </Tabs>

@@ -22,8 +22,8 @@ export const DEMOS = [
     from: '2026-02-14',
     // Public milestones, from the ECDC-EFSA rapid outbreak assessment of 25 June 2026.
     events: [
-      { date: '2026-04-16', label: 'Ireland reports three cases to EpiPulse (event 2026-FWD-00040)' },
-      { date: '2026-06-25', label: 'ECDC and EFSA publish their joint rapid outbreak assessment' },
+      { date: '2026-04-16', label: 'Ireland reports three cases to EpiPulse (event 2026-FWD-00040)', source: 'ECDC-EFSA rapid outbreak assessment, 25 June 2026' },
+      { date: '2026-06-25', label: 'ECDC and EFSA publish their joint rapid outbreak assessment', source: 'ECDC-EFSA rapid outbreak assessment, 25 June 2026' },
     ],
   },
   {
@@ -38,8 +38,8 @@ export const DEMOS = [
     // isolates that really did arrive in the last six weeks, whenever a judge presses it.
     fromDaysAgo: 45,
     events: [
-      { date: '2025-10-23', label: 'ECDC and EFSA publish their rapid outbreak assessment' },
-      { date: '2026-11-25', label: 'ECDC updates the event page: 270 confirmed cases in 2026' },
+      { date: '2025-10-23', label: 'ECDC and EFSA publish their rapid outbreak assessment', source: 'ECDC-EFSA rapid outbreak assessment, 23 October 2025' },
+      { date: '2026-11-25', label: 'ECDC updates the event page: 270 confirmed cases in 2026', source: 'ECDC event page 2023-FWD-00090, 25 November 2026' },
     ],
   },
   {
@@ -54,8 +54,8 @@ export const DEMOS = [
     // The investigation is set to Done before the check, so the change raises "decide whether to reopen".
     close: true,
     events: [
-      { date: '2025-08-01', label: "FDA's Signal Detection and Bioinformatics Branch flags the NCBI cluster (CARA 1328)" },
-      { date: '2025-11-20', label: 'FDA reports five cases in two states; the investigation closes' },
+      { date: '2025-08-01', label: "FDA's Signal Detection and Bioinformatics Branch flags the NCBI cluster (CARA 1328)", source: 'FDA CARA table, outbreak 1328' },
+      { date: '2025-11-20', label: 'FDA reports five cases in two states; the investigation closes', source: 'FDA CARA table, outbreak 1328' },
     ],
   },
 ];
