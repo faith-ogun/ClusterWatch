@@ -39,7 +39,7 @@
 </p>
 
 <p align="center">
-  <img src="assets/readme/hero.gif" width="92%" alt="A screen recording of Cluster Watch in Jira. The camera opens on the whole outbreak investigation, scrolls and zooms into the watched NCBI cluster kept in the Teamwork Graph, then the figures (52 isolates, 49 within two SNPs of an index isolate, four countries), then the six tasks with owners, priorities and due dates. The cursor clicks Replay, the camera settles on the sixty days between the NCBI match and the first outbreak report, and a second click opens 15 February 2026, when an Irish isolate joined at zero SNPs and raised three tasks.">
+  <img src="assets/readme/hero.gif" width="92%" alt="A screen recording of Cluster Watch in Jira. The camera opens on the whole outbreak investigation, scrolls and zooms into the Action required box (OI-3, its owner, due date and next step), then the watched NCBI cluster and its Teamwork Graph status (52 of 52 isolates accepted), then the figures (52 isolates, 49 within two SNPs of an index isolate, four countries) and the six tasks with owners, priorities and due dates. The cursor clicks Replay, the camera settles on the sixty days between the NCBI match and the first outbreak report, and a second click opens 15 February 2026, when an Irish isolate joined at zero SNPs and raised three tasks. It then cuts to a closed investigation's Memory tab, which compares its starting point with the version saved in the Teamwork Graph: one isolate joined, and the graph's copy, read back, lists the same 16 isolates.">
 </p>
 
 ---
