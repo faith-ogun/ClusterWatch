@@ -5,7 +5,7 @@
 import api, { route } from '@forge/api';
 import { kvs } from '@forge/kvs';
 import { allWatches } from '../engine.js';
-import { getPanel, getWatch, historyKey } from '../panel/data.js';
+import { getPanel, getWatch, groupOf, historyKey } from '../panel/data.js';
 import { shapePanel } from '../panel/shape.js';
 import { tasksOf } from '../settings.js';
 import { getBriefState, writeBrief } from '../brief/publish.js';
@@ -98,7 +98,7 @@ export async function listInvestigations(payload = {}, context = {}) {
     }
     out.push({
       investigation: issueKey, url: `${base}/browse/${issueKey}`, summary: issue.summary, status: issue.status,
-      watching: watch.pds, indexIsolates: watch.indexRuns, snpThreshold: watch.n, cluster,
+      watching: watch.pds, organismGroup: groupOf(watch), indexIsolates: watch.indexRuns, snpThreshold: watch.n, cluster,
       openTasks: open.length, overdueTasks: open.filter((t) => t.due && t.due < today()).length, tasksWithoutOwner: open.filter((t) => !t.owner).length,
       latestBrief: brief ? { title: brief.title, url: brief.url } : null,
     });
@@ -129,7 +129,7 @@ export async function investigationChanges(payload = {}, context = {}) {
   const open = tasks.filter((t) => !t.done);
   return {
     investigation: issueKey, url: `${base}/browse/${issueKey}`, summary: issue.summary, status: issue.status,
-    cluster: { version: panel.cluster.version, release: panel.cluster.release, url: clusterUrl(panel.cluster.version), checkedAt: panel.cluster.fetchedAt, stale: panel.stale || undefined },
+    cluster: { version: panel.cluster.version, organismGroup: groupOf(watch), release: panel.cluster.release, url: clusterUrl(panel.cluster.version), checkedAt: panel.cluster.fetchedAt, stale: panel.stale || undefined },
     period: `after ${longDate(since)} to ${longDate(today())}`,
     isolatesBefore: before.length, isolatesAdded: added.length, isolatesNow: members.length,
     addedWithinThreshold: added.filter((m) => m.snps != null && m.snps <= watch.n).length, snpThreshold: watch.n,
@@ -296,7 +296,7 @@ export async function prepareTask(payload = {}, context = {}) {
       snpsToNearestIndex: m.snps, nearestIndex: m.nearest, submittingCentre: m.centre || 'not stated',
     }));
     cluster = {
-      version: shaped.version, url: clusterUrl(shaped.version), serotype: shaped.serotype,
+      version: shaped.version, url: clusterUrl(shaped.version), organismGroup: groupOf(watch), serotype: shaped.serotype,
       isolates: shaped.members.length, countries: countBy(shaped.members, (m) => m.country),
       threshold: watch.n, withinThreshold: shaped.members.filter((m) => m.snps != null && m.snps <= watch.n).length,
       indexIsolates: watch.indexRuns,

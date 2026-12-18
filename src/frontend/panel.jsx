@@ -37,6 +37,11 @@ function Metric({ label, value, note }) {
   );
 }
 
+// NCBI publishes its results one organism group to a folder, so a watch names its group as well
+// as the cluster. The list comes from NCBI itself; Salmonella is the default and is always offered.
+const DEFAULT_GROUP = 'Salmonella';
+const groupLabel = (g) => String(g).replace(/_/g, ' ');
+
 function WatchForm({ initial, defaultN = 2, onSaved, onCancel }) {
   const { handleSubmit, register, getFieldId, formState } = useForm({
     defaultValues: {
@@ -47,11 +52,22 @@ function WatchForm({ initial, defaultN = 2, onSaved, onCancel }) {
   });
   const [error, setError] = useState(null);
   const [saving, setSaving] = useState(false);
+  const [group, setGroup] = useState((initial && initial.group) || DEFAULT_GROUP);
+  const [groups, setGroups] = useState(null);
+  useEffect(() => {
+    invoke('organismGroups')
+      .then((r) => setGroups(r && r.groups && r.groups.length ? r.groups : [DEFAULT_GROUP]))
+      .catch(() => setGroups([DEFAULT_GROUP]));
+  }, []);
+  const groupOptions = useMemo(() => {
+    const list = groups || [DEFAULT_GROUP];
+    return (list.includes(group) ? list : [group, ...list]).map((g) => ({ label: groupLabel(g), value: g }));
+  }, [groups, group]);
 
   const submit = async (data) => {
     setSaving(true);
     setError(null);
-    const res = await invoke('saveWatch', { pds: data.pds, indexRuns: data.indexRuns, n: Number(data.n) });
+    const res = await invoke('saveWatch', { group, pds: data.pds, indexRuns: data.indexRuns, n: Number(data.n) });
     setSaving(false);
     if (res && res.ok) onSaved();
     else setError(res && res.error ? res.error : 'The watch could not be saved.');
@@ -61,6 +77,17 @@ function WatchForm({ initial, defaultN = 2, onSaved, onCancel }) {
     <Form onSubmit={handleSubmit(submit)}>
       <FormSection>
         <Stack space="space.200">
+          <Box>
+            <Label labelFor="watch-group">Organism group <RequiredAsterisk /></Label>
+            <Select
+              inputId="watch-group"
+              options={groupOptions}
+              value={groupOptions.find((o) => o.value === group)}
+              isLoading={!groups}
+              onChange={(o) => setGroup(o.value)}
+            />
+            <HelperMessage>The folder NCBI Pathogen Detection publishes this cluster under, for example Salmonella, Listeria or Escherichia coli Shigella.</HelperMessage>
+          </Box>
           <Box>
             <Label labelFor={getFieldId('pds')}>NCBI cluster <RequiredAsterisk /></Label>
             <Textfield {...register('pds', { required: true })} placeholder="PDS000253857" />
@@ -687,7 +714,7 @@ function Panel() {
         <Inline space="space.100" alignBlock="center" shouldWrap>
           <Heading size="medium">{cluster.version}</Heading>
           <Lozenge appearance="success" isBold>Watching</Lozenge>
-          <Lozenge appearance="information">{`${cluster.group}${cluster.serotype ? ` ${cluster.serotype}` : ''}`}</Lozenge>
+          <Lozenge appearance="information">{`${groupLabel(cluster.group || DEFAULT_GROUP)}${cluster.serotype ? ` ${cluster.serotype}` : ''}`}</Lozenge>
         </Inline>
         <Text size="small" color="color.text.subtle">
           {`NCBI release ${cluster.release}${cluster.clustersPublished ? `, published ${longDate(cluster.clustersPublished)}` : ''}. `}

@@ -5,10 +5,12 @@
 import { annotate, sourceOf } from '../watch/diff.js';
 
 const day = (s) => (s ? String(s).slice(0, 10) : null);
+// NCBI writes the serovar of a Salmonella isolate as "Salmonella Typhimurium" and other groups
+// write their own; the genus is already shown beside it, so it is dropped from the serotype.
 const serotypeOf = (m) => {
   const hit = /serotype=([^",]+)/.exec(m.computed_types || '');
   if (hit) return hit[1];
-  return m.serovar ? String(m.serovar).replace(/^Salmonella\s+/i, '') : null;
+  return m.serovar ? String(m.serovar).replace(/^[A-Z][a-z]+\s+(?=[A-Z0-9])/, '') : null;
 };
 
 // Short keys keep the largest cluster (621 members) well under the store's 240 KiB per value.

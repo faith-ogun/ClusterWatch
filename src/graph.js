@@ -137,7 +137,7 @@ export async function syncCluster(cluster, { issueKeys, first = [], deadline = D
   // A new connection, or another investigation watching the cluster, means every document is written again.
   const s = saved && saved.connectionId === id && saved.links === links ? saved : { connectionId: id, links, versions: [], accepted: [], rejected: {} };
   const keys = links.split(',');
-  const organism = cluster.group || 'Salmonella';
+  const organism = String(cluster.group || 'Salmonella').replace(/_/g, ' ');
   const members = cluster.members.map((c) => ({ ...expand(c), isolation_source: c.s }));
   const send = async (objects) => {
     try {

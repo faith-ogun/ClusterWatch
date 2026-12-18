@@ -49,6 +49,8 @@ Loading it again is safe: it reuses the space and the investigations, never rais
 
 ## Watch your own cluster
 
-On any Jira work item, open **Apps**, then **Cluster Watch**, and fill in the form: an NCBI cluster accession (for example PDS000253857), one or more index isolate runs (for example SRR36996647) and the SNP threshold. Cluster Watch checks them against NCBI before saving, then checks every hour.
+On any Jira work item, open **Apps**, then **Cluster Watch**, and fill in the form: the organism group, an NCBI cluster accession (for example PDS000253857), one or more index isolate runs (for example SRR36996647) and the SNP threshold. Cluster Watch checks them against NCBI before saving, then checks every hour.
+
+The organism group is the folder NCBI Pathogen Detection publishes the cluster under, and the form offers every group NCBI lists, about 130 of them: *Salmonella*, *Listeria*, *Escherichia coli* and *Shigella*, *Campylobacter*, *Klebsiella*, *Acinetobacter*, *Mycobacterium tuberculosis* and the rest. The three demo investigations are *Salmonella*; a watch on any other group works the same way, and the group is carried into the tasks, the brief, the Teamwork Graph documents and the agent's answers. For a *Listeria* example, try cluster PDS000024797 with index isolate SRR7661922.
 
 Cluster Watch holds only public isolate records from NCBI Pathogen Detection and your team's own work items. It holds no patient data.

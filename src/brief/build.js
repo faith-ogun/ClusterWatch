@@ -69,7 +69,7 @@ export function buildBrief({ issue, watch, cluster, members, start, end, tasks =
   }
 
   const sections = [];
-  sections.push(panel('info', `<p>Written by Cluster Watch on ${longDate(today)} for ${a(issueUrl, `${issue.key}: ${issue.summary}`)}. Isolates added to NCBI Pathogen Detection from ${weekRange(start, end)}, cluster ${a(clusterUrl(cluster.version), cluster.version)} (release ${x(cluster.release)}). Growth is counted within ${plural(n, 'SNP')} of the index isolates ${watch.indexRuns.map((r) => a(runUrl(r), r)).join(' and ')}.</p>`));
+  sections.push(panel('info', `<p>Written by Cluster Watch on ${longDate(today)} for ${a(issueUrl, `${issue.key}: ${issue.summary}`)}. Isolates added to NCBI Pathogen Detection from ${weekRange(start, end)}, cluster ${a(clusterUrl(cluster.version), cluster.version)} (${x(String(cluster.group || 'Salmonella').replace(/_/g, ' '))}, release ${x(cluster.release)}). Growth is counted within ${plural(n, 'SNP')} of the index isolates ${watch.indexRuns.map((r) => a(runUrl(r), r)).join(' and ')}.</p>`));
   sections.push('<h2>This week</h2>', ...lines);
 
   if (added.length) {

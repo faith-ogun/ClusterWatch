@@ -6,13 +6,37 @@
 import { fetch } from '@forge/api';
 import { kvs, WhereConditions } from '@forge/kvs';
 import { readClusterArchive } from '../ncbi/archive.js';
-import { fetchArchive, findClusterVersion, latestRelease, readDescriptor } from '../ncbi/ftp.js';
+import { fetchArchive, findClusterVersion, latestRelease, listGroups, readDescriptor } from '../ncbi/ftp.js';
 import { compact, shapePanel } from './shape.js';
 
 // NCBI publishes one folder per organism group under Results/. A watch carries its own group;
 // watches saved before groups were a choice have none, and are Salmonella.
 export const GROUP = 'Salmonella';
 export const groupOf = (watch) => (watch && watch.group) || GROUP;
+const GROUPS_KEY = 'ncbi:groups';
+const GROUPS_FOR_A_DAY = 24 * 60 * 60 * 1000;
+// Shown if NCBI's listing cannot be read: the groups behind most food and hospital outbreak work.
+// The real list comes from NCBI and holds about 130.
+export const COMMON_GROUPS = [
+  'Salmonella', 'Escherichia_coli_Shigella', 'Listeria', 'Campylobacter', 'Klebsiella',
+  'Acinetobacter', 'Enterococcus_faecium', 'Staphylococcus_aureus', 'Vibrio_parahaemolyticus',
+  'Clostridioides_difficile', 'Cronobacter', 'Mycobacterium_tuberculosis', 'Pseudomonas_aeruginosa',
+];
+
+// Every organism group NCBI publishes, cached for a day so the watch form is instant.
+export async function organismGroups() {
+  const cached = await kvs.get(GROUPS_KEY);
+  if (cached && cached.groups.length && Date.parse(cached.at) > Date.now() - GROUPS_FOR_A_DAY) return { groups: cached.groups, from: 'cache' };
+  try {
+    const groups = await listGroups(fetch);
+    if (!groups.length) throw new Error('NCBI listed no organism groups');
+    await kvs.set(GROUPS_KEY, { groups, at: new Date().toISOString() });
+    return { groups, from: 'ncbi' };
+  } catch (e) {
+    console.log(JSON.stringify({ groups: 'listing failed', error: String(e.message || e) }));
+    return { groups: cached ? cached.groups : COMMON_GROUPS, from: cached ? 'cache' : 'built-in', error: String(e.message || e) };
+  }
+}
 const PDS_RE = /^PDS\d{9}(\.\d+)?$/;
 const RUN_RE = /^[SED]RR\d{6,}$/;
 
@@ -63,7 +87,9 @@ export async function getWatch(issueKey) {
 export async function loadCluster(pds, { versionHint, group = GROUP } = {}) {
   const base = pds.split('.')[0];
   const release = await latestRelease(fetch, group);
-  const cached = await kvs.get(clusterKey(base));
+  const stored = await kvs.get(clusterKey(base));
+  // A cached cluster read under another organism group is not this cluster: ignore it.
+  const cached = stored && (stored.group || GROUP) === group ? stored : null;
   if (cached && cached.release === release) return { ...cached, fromCache: true };
   const knownVersion = cached ? Number(cached.version.split('.')[1]) : null;
   const hint = knownVersion || versionHint || Number(pds.split('.')[1]) || 1;
@@ -115,6 +141,13 @@ function cleanEvents(list) {
 export async function saveWatch(issueKey, input) {
   const pds = String(input.pds || '').trim().toUpperCase();
   if (!PDS_RE.test(pds)) return { ok: false, error: 'Enter a cluster accession such as PDS000253857 or PDS000253857.24.' };
+  const previous = await getWatch(issueKey);
+  // The organism group is the folder NCBI publishes the cluster under. A watch saved before the
+  // group was a choice keeps Salmonella, which is what it was watching.
+  const asked = String(input.group || (previous && previous.group) || GROUP).trim().replace(/\s+/g, '_');
+  const { groups } = await organismGroups();
+  const group = groups.find((g) => g.toLowerCase() === asked.toLowerCase()) || (asked === GROUP ? GROUP : null);
+  if (!group) return { ok: false, error: `NCBI does not publish an organism group called ${asked}. Choose one from the list.` };
   const indexRuns = parseRuns(input.indexRuns);
   if (!indexRuns.length) return { ok: false, error: 'Enter at least one index isolate run, such as SRR36996647.' };
   const bad = indexRuns.filter((r) => !RUN_RE.test(r));
@@ -124,19 +157,18 @@ export async function saveWatch(issueKey, input) {
 
   let cluster;
   try {
-    cluster = await loadCluster(pds);
+    cluster = await loadCluster(pds, { group });
   } catch (e) {
-    return { ok: false, error: `NCBI could not confirm ${pds}: ${e.message}` };
+    return { ok: false, error: `NCBI could not confirm ${pds} in ${group}: ${e.message}` };
   }
   const runs = new Set(cluster.members.map((m) => m.r));
   const missing = indexRuns.filter((r) => !runs.has(r));
   if (missing.length) return { ok: false, error: `Not members of ${cluster.version}: ${missing.join(', ')}.` };
 
-  const previous = await getWatch(issueKey);
   const events = cleanEvents(input.events !== undefined ? input.events : previous?.events);
   // Saving the same cluster again (a demo reload, a new threshold) keeps the day watching began.
   const since = previous && previous.pds === cluster.base && previous.since ? previous.since : new Date().toISOString();
-  const watch = { pds: cluster.base, indexRuns, n, group: GROUP, events, since };
+  const watch = { pds: cluster.base, indexRuns, n, group, events, since };
   await kvs.set(watchKey(issueKey), watch);
   if (!previous || previous.pds !== watch.pds || !(await kvs.get(seenKey(issueKey)))) await setBaseline(issueKey, cluster);
   return { ok: true, watch };

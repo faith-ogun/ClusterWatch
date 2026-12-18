@@ -120,7 +120,7 @@ connector connected before the demo and again after it.
 | Rovo | An agent with seven actions, the same seven offered to MCP clients as tools, and a Rovo skill (`skills/cluster-watch/SKILL.md`) that teaches the agent, and any MCP client that reads Agent Skills, which tool answers which question and how to draft for a task naming only its own isolates and the investigation's index isolates |
 | Engine | An hourly check that walks every NCBI release published since the one each investigation last saw, while NCBI still keeps it, so an isolate that joined and left between two checks is still recorded and still raises its task; a five-minute graph sync; and a diff that turns version differences into tasks |
 | NCBI reader | Gzip, tar, BER-encoded ASN.1 and Newick parsers written for this app, with no dependencies, so a 4.3 MB cluster archive is read inside Forge |
-| Storage | Forge key-value store: watches, what each investigation has seen, its isolate history, settings, and one cached cluster per NCBI release |
+| Storage | Forge key-value store: watches (each with its own organism group), what each investigation has seen, its isolate history, settings, and one cached cluster per NCBI release |
 
 Read it top to bottom: NCBI publishes, the reader parses, the engine diffs, Jira carries the work,
 Confluence carries the account of it, and the graph keeps the versions the app has read. Nothing is
@@ -187,6 +187,10 @@ accepted all 691 isolates of the three demo clusters; one run of the five-minute
 
 - **Not a case management system.** Patient line lists stay in CIDR, SEDRIC or EpiPulse. The app
   holds public isolate metadata from NCBI and the team's own work, and links out to event codes.
+- **Any pathogen NCBI publishes.** The watch form offers every organism group under NCBI's
+  Results folder, about 130 of them: *Salmonella*, *Listeria*, *Escherichia coli* and *Shigella*,
+  *Campylobacter*, *Klebsiella*, *Mycobacterium tuberculosis* and the rest. The three demo
+  investigations are *Salmonella* outbreaks; the code is not.
 - **Not a cluster detection method.** NCBI computes the clusters and the SNP distances; Cluster
   Watch measures growth against your index isolates and tells you who should act. A distance of
   zero SNPs is measured along NCBI's tree over the positions its filters keep, so it means a close

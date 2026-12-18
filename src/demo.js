@@ -14,7 +14,7 @@
 import api, { route } from '@forge/api';
 import { kvs } from '@forge/kvs';
 import { DEMO, DEMOS, closeInvestigation, demoById, seedInvestigation, watchFrom } from './setup.js';
-import { getWatch, historyKey, loadCluster, seenKey, setBaseline, watchKey } from './panel/data.js';
+import { getWatch, groupOf, historyKey, loadCluster, seenKey, setBaseline, watchKey } from './panel/data.js';
 import { checkInvestigation } from './watch/check.js';
 import { syncWatch } from './graph.js';
 import { getSettings, ROLES, saveSettings, tasksOf } from './settings.js';
@@ -138,7 +138,7 @@ export async function rewindAndCheck(issueKey, demo, { deadline } = {}) {
   const watch = await getWatch(issueKey);
   const from = watchFrom(demo);
   await kvs.delete(historyKey(issueKey));
-  const baseline = await setBaseline(issueKey, await loadCluster(watch.pds), { asOf: from });
+  const baseline = await setBaseline(issueKey, await loadCluster(watch.pds, { group: groupOf(watch) }), { asOf: from });
   const r = await checkInvestigation(issueKey, { deadline });
   return {
     key: issueKey, from, before: baseline.members, added: r.added, version: r.version,

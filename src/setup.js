@@ -16,6 +16,7 @@ export const DEMOS = [
     summary: 'Salmonella Bovismorbificans ST377, sprouted seeds, 2026',
     description: 'Multi-country outbreak linked to alfalfa sprouted seeds traded from Italy. EpiPulse event 2026-FWD-00040. Patient details stay in the case system; this work item tracks the NCBI cluster and the actions it raises.',
     pds: 'PDS000253857',
+    group: 'Salmonella',
     indexRuns: ['SRR36996647', 'SRR37043188'],
     n: 2,
     // Watching starts the day before the Irish isolates matched the UK cluster.
@@ -31,6 +32,7 @@ export const DEMOS = [
     summary: 'Salmonella Strathcona ST2559, Sicilian tomatoes, 2023 to now',
     description: 'Long-running multi-country outbreak linked to small tomatoes from Sicily. EpiPulse event 2023-FWD-00090. This cluster still gains isolates most weeks, so Cluster Watch raises new tasks here while you watch.',
     pds: 'PDS000031160',
+    group: 'Salmonella',
     indexRuns: ['SRR35741503', 'SRR35412366'],
     pickIndex: 'clinical-earliest',
     n: 5,
@@ -47,6 +49,7 @@ export const DEMOS = [
     summary: 'Salmonella Oranienburg, sprouts, United States 2025 (closed)',
     description: 'FDA investigation into Salmonella Oranienburg in sprouts, closed in 2025 after five cases in two states. Its NCBI cluster also holds FDA environmental isolates from alfalfa sprouts and irrigation water. Cluster Watch keeps watching after an investigation closes.',
     pds: 'PDS000032257',
+    group: 'Salmonella',
     pickIndex: 'clinical-earliest',
     n: 5,
     // The day before a seventh clinical isolate joined, more than a year after the investigation closed.
@@ -114,9 +117,9 @@ export async function seedInvestigation(projectKey, demo = DEMO) {
     key = body.key;
     await kvs.set(marker, key);
   }
-  const cluster = await loadCluster(demo.pds);
+  const cluster = await loadCluster(demo.pds, { group: demo.group });
   const indexRuns = pickIndexRuns(demo, cluster);
-  const watch = await saveWatch(key, { pds: demo.pds, indexRuns, n: demo.n, events: demo.events });
+  const watch = await saveWatch(key, { group: demo.group, pds: demo.pds, indexRuns, n: demo.n, events: demo.events });
   return { key, watch, cluster };
 }
 

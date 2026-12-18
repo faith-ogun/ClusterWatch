@@ -4,7 +4,7 @@
 // survive an ES-module import.
 
 import { makeResolver } from '@forge/resolver';
-import { getPanel, saveWatch } from './panel/data.js';
+import { getPanel, organismGroups, saveWatch } from './panel/data.js';
 import { checkInvestigation } from './watch/check.js';
 import { getSettings, ROLES, saveSettings, tasksOf } from './settings.js';
 import { getBriefState, writeBrief } from './brief/publish.js';
@@ -40,6 +40,8 @@ export const handler = makeResolver({
 
   // Asked for after the panel has drawn, so a slow graph never holds the panel up.
   graphStatus: async (req) => graphStatus(issueKeyOf(req)),
+  // The organism groups NCBI publishes, for the watch form. Read from NCBI once a day.
+  organismGroups: async () => organismGroups(),
   memory: async (req) => memory(issueKeyOf(req)),
 
   saveWatch: async (req) => {

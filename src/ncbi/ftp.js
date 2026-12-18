@@ -46,6 +46,17 @@ export async function readNewIsolates(fetchFn, group, pdg, latest = true) {
   });
 }
 
+// The organism groups NCBI publishes under Results/, as folder names (Salmonella,
+// Escherichia_coli_Shigella, Listeria, and so on). About 130 of them on 18 December 2026.
+export async function listGroups(fetchFn) {
+  const res = await fetchFn(`${NCBI_BASE}/`);
+  if (!res.ok) throw new Error(`group listing: HTTP ${res.status}`);
+  const html = await res.text();
+  const names = [...new Set((html.match(/href="([A-Za-z][A-Za-z0-9_]*)\/"/g) || []).map((m) => m.slice(6, -2)))];
+  // Not an organism group: NCBI's index of BioProjects.
+  return names.filter((n) => n !== 'BioProject_Hierarchy').sort();
+}
+
 // The release folders NCBI keeps for a group, oldest first.
 export async function listReleases(fetchFn, group) {
   const res = await fetchFn(paths.releases(group));
@@ -62,15 +73,18 @@ export async function fetchArchive(fetchFn, group, pdg, pds) {
 }
 
 // The cluster's current version in a release. Each release folder holds only the current
-// version of every cluster, and versions only go up, so we first try a few versions upwards from
-// the last one we knew (one HEAD each). Failing that, the release's SNP_trees listing names every
-// cluster's current version in one request (4.0 MB and 3 s for Salmonella on 9 Dec 2026), which
-// keeps us far below Forge's 100 egress requests per minute.
+// version of every cluster, and versions only go up, so we first try versions upwards from the
+// last one we knew (one HEAD each, a few hundred bytes). Failing that, the release's SNP_trees
+// listing names every cluster's current version in one request: 4.0 MB and 3 s for Salmonella,
+// 7.5 MB and 4 s for Escherichia coli and Shigella, the largest group (measured 18 Dec 2026). The
+// probe is tried 12 times first so a large group reaches the listing only after a long gap, and
+// both routes keep us far below Forge's 100 egress requests per minute.
 export async function findClusterVersion(fetchFn, group, pdg, base, hint = 1) {
-  for (let v = Math.max(1, hint), tries = 0; tries < 6; v++, tries++) {
+  for (let v = Math.max(1, hint), tries = 0; tries < 12; v++, tries++) {
     const res = await fetchFn(paths.clusterArchive(group, pdg, `${base}.${v}`), { method: 'HEAD' });
     if (res.ok) return `${base}.${v}`;
   }
+  console.log(JSON.stringify({ ncbi: 'reading the whole SNP_trees listing', group, pdg, base, hint }));
   const res = await fetchFn(paths.snpTreesListing(group, pdg));
   if (!res.ok) throw new Error(`SNP_trees listing: HTTP ${res.status}`);
   const m = (await res.text()).match(new RegExp(`${base}\\.(\\d+)\\.tar\\.gz`));
