@@ -1,5 +1,39 @@
 # Setting up Cluster Watch
 
+## The shortest route to the memory
+
+The point of Cluster Watch is that an investigation keeps what it saw after NCBI has moved on.
+These five steps show it, and the longest wait in them is the demo loader's minute. The full guide
+follows below; this is its sections 1 to 4 in the order that proves the most.
+
+1. **Install** from the [installation link](#1-install) (section 1) and **connect the Teamwork
+   Graph connector** (section 2). The connector is what keeps the cluster versions, so connect it
+   before loading the demo.
+2. **Load the demo** (section 3): one button, about a minute, three real outbreaks against their
+   real NCBI clusters.
+3. **Open the closed investigation**, *Salmonella* Oranienburg in US sprouts, and its **Memory**
+   tab. It holds two entries: the starting point on 27 Oct 2026, marked as rebuilt from NCBI's
+   dates, and the cluster version Cluster Watch read when it checked. Compare them. The isolates
+   that joined are listed with the task they raised, and under the comparison the panel says what
+   the Teamwork Graph's own copy of that version holds, read back from the graph as you look at
+   it. That copy stays after NCBI prunes the version.
+4. **Open the task on that investigation** ("decide whether to reopen"), press **Agents** in the
+   work item's header and choose **Cluster Watch** (needs Rovo). It gathers the evidence, drafts
+   the note for the owner and waits; press **Confirm selected** and the draft is saved on the task
+   as a comment from Cluster Watch. **Cancel** posts nothing.
+5. **Ask for the same facts from outside Atlassian** (needs Rovo): enable the MCP tools (section 4,
+   "MCP") and ask an MCP client which investigations an isolate has touched.
+
+What each step rests on: the app's Forge app ID is `46f13a2b-a586-4722-99d6-b9ce0cdcbccf`, the
+same as in the installation link; the Memory tab reads the graph through the connector's own read
+API, so it needs no indexing, while Rovo Search needs the graph to finish indexing (about eight
+minutes on 17 Dec 2026); and the Marketplace listing is a Jira-only copy of this app, with the
+same Jira panel, settings page, agent, MCP tools and connector, and no Confluence brief.
+
+---
+
+## The full guide
+
 About two minutes on an Atlassian Cloud site with Jira. Confluence (for the weekly brief) and Rovo (for the agent, search and the MCP tools) are optional but show the whole app. You need to be a site admin.
 
 Rovo comes with Jira Standard, Premium and Enterprise, not Jira Free, and an admin turns it on for the organisation. Atlassian does not enable Rovo for an organisation registered with a generic email domain such as gmail.com or outlook.com ([What is Rovo?](https://support.atlassian.com/rovo/docs/what-is-rovo/)), so use a site whose admin is on a business domain, or a Forge developer site. Without Rovo, everything except the agent, Rovo Search and the MCP tools works.
