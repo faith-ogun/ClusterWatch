@@ -6,7 +6,8 @@
   "type": "module",
   "scripts": {
     "forge": "forge",
-    "verify:data": "node scripts/verify-demo-data.mjs"
+    "verify:data": "node scripts/verify-demo-data.mjs",
+    "test": "node --test --experimental-test-module-mocks --no-warnings=ExperimentalWarning test/*.test.js"
   },
   "devDependencies": {
     "@forge/cli": "^16.1.0"
