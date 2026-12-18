@@ -1,5 +1,4 @@
-# Cluster Watch. The spike modules (web trigger, hourly trigger, graph connector) proved the
-# riskiest path on 8-9 Dec 2026; the Jira panel on each investigation was added on 9 Dec.
+# Cluster Watch tracks NCBI clusters in Jira and writes weekly briefs in Confluence.
 modules:
   jira:issuePanel:
     - key: cluster-watch-panel
@@ -160,11 +159,6 @@ modules:
         - check-cluster
         - prepare-task
         - post-draft
-  webtrigger:
-    - key: spike-webtrigger
-      function: spike-web
-      response:
-        type: dynamic
   scheduledTrigger:
     - key: cluster-check-hourly
       function: cluster-check
@@ -193,8 +187,6 @@ modules:
       handler: resolvers.handler
     - key: settings-resolver
       handler: resolvers.settingsHandler
-    - key: spike-web
-      handler: spike.webSpike
     - key: cluster-check
       handler: engine.hourly
       timeoutSeconds: 600
