@@ -421,7 +421,7 @@ function GraphStatus({ version }) {
   const head = kept ? ['success', 'Kept in the Teamwork Graph']
     : g.refusedCount ? ['removed', `Teamwork Graph: ${plural(g.refusedCount, 'isolate')} refused`]
       : g.pending || !g.clusterAccepted ? ['inprogress', `Teamwork Graph: ${g.accepted} of ${g.total} isolates accepted`]
-        : ['inprogress', 'Teamwork Graph: accepted, indexing'];
+        : ['inprogress', 'Teamwork Graph: accepted, not indexed yet'];
   const toWrite = g.pending - g.refusedCount;
   return (
     <Stack space="space.050">
@@ -430,7 +430,7 @@ function GraphStatus({ version }) {
         <Text size="small" color="color.text.subtlest">{`Checked ${timeOf(g.checkedAt)}`}</Text>
         {refresh}
       </Inline>
-      <Text size="small" color="color.text.subtle">{`Cluster version ${g.version}: ${g.clusterAccepted ? 'accepted' : `not accepted${g.clusterError ? ` (${g.clusterError})` : ''}`}, ${indexOf(g.cluster)[1]}.`}</Text>
+      <Text size="small" color="color.text.subtle">{`Cluster version ${g.version}: ${g.clusterAccepted ? 'accepted' : `not accepted${g.clusterError ? ` (${g.clusterError})` : ''}`}, ${indexOf(g.cluster)[1]}.${g.clusterAccepted && !final(g.cluster) ? ' The graph keeps it now, and the Memory tab reads it back; Rovo and Search find it once it is indexed, which took about 8 minutes on a site with Rovo.' : ''}`}</Text>
       <Text size="small" color="color.text.subtle">
         {`Isolates: ${g.accepted} of ${g.total} accepted${toWrite > 0 ? `; ${toWrite} still to write, sent every five minutes` : ''}${g.refusedCount ? `; ${g.refusedCount} refused, for example ${g.refused[0].id}: ${g.refused[0].error}` : ''}.`}
       </Text>
