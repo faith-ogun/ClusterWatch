@@ -11,6 +11,7 @@ import { tasksOf } from '../settings.js';
 import { getBriefState, writeBrief } from '../brief/publish.js';
 import { addDays, longDate } from '../brief/build.js';
 import { checkInvestigation } from '../watch/check.js';
+import { readBack } from '../graph.js';
 
 const KEY_RE = /^[A-Z][A-Z0-9_]+-\d+$/;
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
@@ -143,7 +144,9 @@ export async function investigationChanges(payload = {}, context = {}) {
 }
 
 // Which investigations has an isolate touched? Searches each investigation's current cluster and
-// its history (isolates that have since left the cluster stay in the history), plus the tasks.
+// its history (isolates that have since left the cluster stay in the history), plus the tasks, and
+// reads the isolate's own document back from the Teamwork Graph, which keeps it after NCBI drops
+// the version and after the app's record has moved on: an investigation found only there still counts.
 export async function findIsolate(payload = {}, context = {}) {
   const asker = askerOf(payload, context);
   if (!asker) return NO_ASKER;
@@ -171,6 +174,16 @@ export async function findIsolate(payload = {}, context = {}) {
       leftCluster: left ? { version: left.version, at: longDate(left.at.slice(0, 10)) } : null,
     });
   }
+  const graph = await readBack(q);
+  if (graph.found) {
+    for (const key of graph.investigations.filter((k) => !found.some((f) => f.investigation === k))) {
+      const issue = await visibleSummary(key, asker);
+      if (issue) found.push({ investigation: key, url: `${base}/browse/${key}`, summary: issue.summary, status: issue.status, inCurrentCluster: null, firstSeen: null, onlyInTeamworkGraph: true });
+    }
+  }
+  const teamworkGraph = !graph.connected ? 'not connected' : graph.found
+    ? { kept: true, document: graph.displayName, lastUpdated: graph.updatedAt, investigationsNamed: graph.investigations }
+    : graph.error ? { kept: 'unknown', error: graph.error } : { kept: false };
   let tasks = [];
   if (found.length) {
     const jql = `labels = cluster-watch AND text ~ "\\"${q}\\""`;
@@ -187,7 +200,7 @@ export async function findIsolate(payload = {}, context = {}) {
         }));
     }
   }
-  return { isolate: q, ncbi: /^[SED]RR/.test(q) ? runUrl(q) : undefined, investigations: found, tasksNamingIt: tasks, note: found.length ? undefined : `${q} is not in any cluster your investigations watch, and none of them has seen it before.` };
+  return { isolate: q, ncbi: /^[SED]RR/.test(q) ? runUrl(q) : undefined, investigations: found, teamworkGraph, tasksNamingIt: tasks, note: found.length ? undefined : `${q} is not in any cluster your investigations watch, and none of them has seen it before.` };
 }
 
 // Writes (or rebuilds) the weekly Confluence brief for the week ending on a date (default today).
