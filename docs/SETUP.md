@@ -2,7 +2,7 @@
 
 About two minutes on an Atlassian Cloud site with Jira. Confluence (for the weekly brief) and Rovo (for the agent, search and the MCP tools) are optional but show the whole app. You need to be a site admin.
 
-Rovo comes with Jira Standard, Premium and Enterprise, not Jira Free, and an admin turns it on for the organisation. On 18 Dec 2026 a new Standard trial had not shown Rovo after half an hour, so allow time after a plan change. Without Rovo, everything except the agent, Rovo Search and the MCP tools works.
+Rovo comes with Jira Standard, Premium and Enterprise, not Jira Free, and an admin turns it on for the organisation. Atlassian does not enable Rovo for an organisation registered with a generic email domain such as gmail.com or outlook.com ([What is Rovo?](https://support.atlassian.com/rovo/docs/what-is-rovo/)), so use a site whose admin is on a business domain, or a Forge developer site. Without Rovo, everything except the agent, Rovo Search and the MCP tools works.
 
 ## 1. Install
 
