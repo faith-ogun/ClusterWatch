@@ -92,6 +92,11 @@ in about a minute.
 | *Salmonella* Strathcona ST2559, Sicilian tomatoes | A cluster that still grows most weeks. Watching starts six weeks before the button is pressed, so the tasks are that month's: on 17 December it raised a first isolate from Canada, three isolates within five SNPs, and a record with no collection date |
 | *Salmonella* Oranienburg, US sprouts | An investigation closed in 2025 whose cluster gained a clinical isolate on 28 October 2026. The work item is already Done, so the task reads "decide whether to reopen" |
 
+Tested the way a judge will meet it: on 18 December 2026, on a new Atlassian site that had never
+had Cluster Watch, the production app installed from the judges' link, loaded all three
+investigations in about a minute, and the Teamwork Graph accepted all 691 isolates, with the
+connector connected before the demo and again after it.
+
 ## Architecture
 
 | Layer | What |
