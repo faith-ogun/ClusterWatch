@@ -251,7 +251,7 @@ function Replay({ members, n, events, brief, version, since }) {
 function memberships(entries) {
   const now = new Map();
   return entries.map((e) => {
-    if (e.kind === 'baseline') now.clear();
+    if (e.kind !== 'change') now.clear();
     for (const m of e.added) now.set(m.t, m);
     for (const t of e.removed) now.delete(t);
     return new Map(now);
@@ -278,6 +278,7 @@ function Memory() {
   if (m.error) return <SectionMessage appearance="error" title="The memory could not be read"><Text>{m.error}</Text></SectionMessage>;
   const { entries, copies, connected } = m;
   if (!entries.length) return <Text>Cluster Watch has not recorded a version of this cluster yet. Its first check records one.</Text>;
+  const when = (e) => (e.asOf ? `the ${longDate(e.asOf)} starting point` : `the check on ${longDate(e.at)}`);
   const label = (e, i) => `${longDate(e.at)} · ${e.version}${e.asOf ? ` as of ${longDate(e.asOf)}` : ''} · ${plural(sets[i].size, 'isolate')}`;
   const options = entries.map((e, i) => ({ label: label(e, i), value: i }));
   const [from, to] = pick || [0, entries.length - 1];
@@ -293,7 +294,11 @@ function Memory() {
   const graphSays = later.asOf
     ? `This point was rebuilt from NCBI's dates, so the graph holds no copy of it; it keeps ${later.version} as NCBI published it.`
     : copy && copy.found
-      ? (copy.runs ? `The Teamwork Graph's copy of ${later.version}, read back just now, lists ${plural(copy.runs.length, 'isolate')}${agrees ? ', the same as Cluster Watch recorded.' : `; Cluster Watch recorded ${sets[hi].size}.`}` : `The Teamwork Graph holds ${later.version} ("${copy.displayName}"), read back just now.`)
+      ? (copy.runs
+        ? `The Teamwork Graph's copy of ${later.version}, read back just now, lists ${plural(copy.runs.length, 'isolate')}${agrees ? ', the same isolates Cluster Watch recorded.' : `; Cluster Watch recorded ${sets[hi].size}.`}`
+        : copy.isolates
+          ? `The Teamwork Graph's copy of ${later.version}, read back just now, counts ${plural(copy.isolates, 'isolate')}${copy.isolates === sets[hi].size ? ', the same number Cluster Watch recorded' : `; Cluster Watch recorded ${sets[hi].size}`}. The graph keeps a document this large in its own store, so the count is checked rather than each isolate.`
+          : `The Teamwork Graph holds ${later.version} ("${copy.displayName}"), read back just now.`)
       : connected ? `The Teamwork Graph has no copy of ${later.version} yet${copy && copy.error ? ` (${copy.error})` : ''}.` : 'The Teamwork Graph is not connected, so only Cluster Watch\'s own record is shown.';
   const byCountry = Object.entries(added.reduce((o, x) => ({ ...o, [x.c || 'not stated']: (o[x.c || 'not stated'] || 0) + 1 }), {})).sort((a, b) => b[1] - a[1]).map(([c, k]) => `${c} ${k}`).join(', ');
 
@@ -311,7 +316,7 @@ function Memory() {
               { key: 'seen', content: longDate(e.at) },
               { key: 'version', content: e.asOf ? `${e.version} as of ${longDate(e.asOf)}` : <Link href={browserUrl(e.version)} openNewTab>{e.version}</Link> },
               { key: 'size', content: String(sets[i].size) },
-              { key: 'change', content: e.kind === 'baseline' ? 'starting point' : `+${e.added.length}${e.removed.length ? `, ${e.removed.length} left` : ''}` },
+              { key: 'change', content: e.kind === 'baseline' ? 'starting point' : e.kind === 'seen' ? 'as last checked' : `+${e.added.length}${e.removed.length ? `, ${e.removed.length} left` : ''}` },
               { key: 'tasks', content: e.tasks.length ? e.tasks.join(', ') : 'none' },
               { key: 'source', content: <Lozenge appearance={src[0]}>{src[1]}</Lozenge> },
             ],
@@ -333,7 +338,7 @@ function Memory() {
                 <Select inputId="memory-to" options={options} value={options[to]} onChange={(o) => setPick([from, o.value])} />
               </Box>
             </Inline>
-            <Text>{lo === hi ? 'Choose two different versions.' : `${plural(added.length, 'isolate')} joined${byCountry ? ` (${byCountry})` : ''} and ${left} left between ${longDate(entries[lo].at)} and ${longDate(later.at)}. ${raised.length ? `Tasks raised: ${raised.join(', ')}.` : 'No task was raised.'}`}</Text>
+            <Text>{lo === hi ? 'Choose two different versions.' : `${plural(added.length, 'isolate')} joined${byCountry ? ` (${byCountry})` : ''} and ${left} left between ${when(entries[lo])} and ${when(later)}. ${raised.length ? `Tasks raised: ${raised.join(', ')}.` : 'No task was raised.'}`}</Text>
             <Text color="color.text.subtle">{graphSays}</Text>
           </Stack>
         </Box>

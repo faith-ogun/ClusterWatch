@@ -112,9 +112,11 @@ export async function saveWatch(issueKey, input) {
   const missing = indexRuns.filter((r) => !runs.has(r));
   if (missing.length) return { ok: false, error: `Not members of ${cluster.version}: ${missing.join(', ')}.` };
 
-  const events = cleanEvents(input.events !== undefined ? input.events : (await getWatch(issueKey))?.events);
-  const watch = { pds: cluster.base, indexRuns, n, group: GROUP, events, since: new Date().toISOString() };
   const previous = await getWatch(issueKey);
+  const events = cleanEvents(input.events !== undefined ? input.events : previous?.events);
+  // Saving the same cluster again (a demo reload, a new threshold) keeps the day watching began.
+  const since = previous && previous.pds === cluster.base && previous.since ? previous.since : new Date().toISOString();
+  const watch = { pds: cluster.base, indexRuns, n, group: GROUP, events, since };
   await kvs.set(watchKey(issueKey), watch);
   if (!previous || previous.pds !== watch.pds || !(await kvs.get(seenKey(issueKey)))) await setBaseline(issueKey, cluster);
   return { ok: true, watch };

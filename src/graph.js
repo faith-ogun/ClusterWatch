@@ -5,7 +5,7 @@
 
 import { graph } from '@forge/teamwork-graph';
 import { kvs } from '@forge/kvs';
-import { allWatches, clusterKey, getWatch, historyKey, loadCluster } from './panel/data.js';
+import { allWatches, clusterKey, getWatch, historyKey, loadCluster, seenKey } from './panel/data.js';
 import { expand } from './panel/shape.js';
 
 const CONNECTION_KEY = 'graph:connectionId';
@@ -267,13 +267,16 @@ export async function readBack(externalId) {
     if (!res || !res.success) return { connected: true, error: (res && res.error) || 'no answer' };
     const o = res.object;
     if (!o) return { connected: true, found: false };
-    // The graph answers with the document flattened: content.text, lastUpdated, associations.
+    // The graph answers with the document flattened: content.text, lastUpdated, associations. A
+    // large document's text is kept apart (content.pointer, seen 18 Dec 2026) and not returned,
+    // so its isolate count comes from its name, "PDS000031160.271 · Salmonella · 623 isolates".
     const text = (o.content && o.content.text) || '';
     const linked = (o.associations || []).filter((a) => a.associationType === 'issueIdOrKeys').flatMap((a) => a.values || []);
     return {
       connected: true, found: true, displayName: o.displayName, description: o.description, updatedAt: o.lastUpdated || null,
       // The isolates a cluster version's document lists, one per member line: "run | country | ...".
       runs: text ? [...text.matchAll(/^([A-Z]{2,}[0-9._]+) \|/gm)].map((m) => m[1]) : null,
+      isolates: Number((/(\d+) isolates?$/.exec(o.displayName || '') || [])[1]) || null,
       investigations: [...new Set(linked)],
     };
   } catch (e) {
@@ -298,7 +301,10 @@ export async function graphStatus(issueKey) {
 // The Memory tab: every version this investigation has seen, from its own record, with each
 // version's document read back from the graph.
 export async function memory(issueKey) {
-  const history = (await kvs.get(historyKey(issueKey))) || [];
+  let history = (await kvs.get(historyKey(issueKey))) || [];
+  // A watch older than its record still has the version it last checked.
+  const seen = history.length ? null : await kvs.get(seenKey(issueKey));
+  if (seen && seen.version) history = [{ kind: 'seen', version: seen.version, release: seen.release, at: seen.at, added: seen.targets.map((t) => ({ t })) }];
   const connected = !!(await connectionId());
   const copies = {};
   if (connected) for (const v of [...new Set(history.map((h) => h.version))].slice(-10)) copies[v] = await readBack(v);

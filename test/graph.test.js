@@ -36,7 +36,7 @@ mock.module('@forge/teamwork-graph', { namedExports: { graph } });
 mock.module(new URL('../src/panel/data.js', import.meta.url).href, {
   namedExports: {
     allWatches: async () => [{ issueKey: 'OI-2', watch: { pds: watched.base, indexRuns: ['SRR1000003'], n: 2 } }],
-    clusterKey: (b) => `cluster:${b}`, historyKey: (k) => `history:${k}`, getWatch: async () => null,
+    clusterKey: (b) => `cluster:${b}`, historyKey: (k) => `history:${k}`, seenKey: (k) => `seen:${k}`, getWatch: async () => null,
     loadCluster: async () => watched,
   },
 });
@@ -141,5 +141,6 @@ test('a document read back gives its isolates and the investigations it is linke
   assert.deepEqual(copy.runs, ['SRR1000000', 'GCA_000123.1']);
   assert.deepEqual(copy.investigations, ['OI-2']);
   assert.equal(copy.updatedAt, '2026-12-18T11:11:40.000Z');
+  assert.equal(copy.isolates, 2, 'the count in the document name, for documents too large to come back whole');
   assert.deepEqual(await g.readBack('missing'), { connected: true, found: false });
 });
