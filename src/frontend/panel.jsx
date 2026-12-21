@@ -10,6 +10,7 @@ import ForgeReconciler, {
 } from '@forge/react';
 import { invoke, router, view } from '@forge/bridge';
 import { replay } from '../watch/replay.js';
+import { notRead, sourceOf } from './memory.js';
 import { BRIEF } from '../features.js';
 
 const N_OPTIONS = [0, 1, 2, 3, 5, 10].map((n) => ({ label: `${n} SNP${n === 1 ? '' : 's'}`, value: n }));
@@ -291,14 +292,6 @@ function memberships(entries) {
   });
 }
 
-// Short labels: the panel is often narrow (Jira's Quickstart sits beside it on a new site).
-function sourceOf(e, copy, connected) {
-  if (e.asOf) return ['moved', 'Rebuilt'];
-  if (copy && copy.found) return ['success', 'Saved in graph'];
-  if (!connected) return ['default', 'App record'];
-  return copy && copy.error ? ['default', 'No answer'] : ['inprogress', 'Not in graph yet'];
-}
-
 // The Memory tab: every version this investigation has seen, as recorded when it saw it, with
 // each saved version read back from the Teamwork Graph, and any two compared.
 function Memory() {
@@ -333,7 +326,9 @@ function Memory() {
         : copy.isolates
           ? `The Teamwork Graph's copy of ${later.version}, read back just now, counts ${plural(copy.isolates, 'isolate')}${copy.isolates === sets[hi].size ? ', the same number Cluster Watch recorded' : `; Cluster Watch recorded ${sets[hi].size}`}. The graph keeps a document this large in its own store, so the count is checked rather than each isolate.`
           : `The Teamwork Graph holds ${later.version} ("${copy.displayName}"), read back just now.`)
-      : connected ? `The Teamwork Graph has no copy of ${later.version} yet${copy && copy.error ? ` (${copy.error})` : ''}.` : 'The Teamwork Graph is not connected, so only Cluster Watch\'s own record is shown.';
+      : connected && notRead(copy) ? `${later.version} was not read back from the Teamwork Graph on this load: Cluster Watch reads the newest versions first and stops before Jira's time limit.`
+      : connected && copy.error ? `The Teamwork Graph did not answer for ${later.version} on this load (${copy.error}).`
+      : connected ? `The Teamwork Graph has no copy of ${later.version} yet.` : 'The Teamwork Graph is not connected, so only Cluster Watch\'s own record is shown.';
   const byCountry = Object.entries(added.reduce((o, x) => ({ ...o, [x.c || 'not stated']: (o[x.c || 'not stated'] || 0) + 1 }), {})).sort((a, b) => b[1] - a[1]).map(([c, k]) => `${c} ${k}`).join(', ');
 
   return (

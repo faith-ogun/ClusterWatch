@@ -262,6 +262,10 @@ export async function indexStatus(externalId) {
 export async function readBack(externalId) {
   const id = await connectionId();
   if (!id) return { connected: false };
+  return readWith(id, externalId);
+}
+
+async function readWith(id, externalId) {
   try {
     const res = await graph.getObjectByExternalId({ externalId, objectType: 'atlassian:document', connectionId: id });
     if (!res || !res.success) return { connected: true, error: (res && res.error) || 'no answer' };
@@ -298,16 +302,36 @@ export async function graphStatus(issueKey) {
   return { ...sum, refused: sum.refused.slice(0, 3), refusedCount: sum.refused.length, cluster, indexIsolates: runs.map((run, i) => ({ run, ...isolates[i] })), checkedAt: new Date().toISOString() };
 }
 
+// The Memory tab reads back every distinct version in the record (at most 120 entries), newest
+// first and eight at a time, so even a full record stays well inside the panel's 25-second limit.
+// A version not yet asked when READ_FOR runs out is marked as not read back, never as missing.
+const READ_AT_ONCE = 8;
+const READ_FOR = 15000;
+
+export async function readAll(ids, { deadline = Date.now() + READ_FOR, atOnce = READ_AT_ONCE } = {}) {
+  const id = await connectionId();
+  if (!id) return {};
+  const out = {};
+  let next = 0;
+  const worker = async () => {
+    while (next < ids.length) {
+      const v = ids[next++];
+      out[v] = Date.now() < deadline ? await readWith(id, v) : { connected: true, asked: false };
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(atOnce, ids.length) }, worker));
+  return out;
+}
+
 // The Memory tab: every version this investigation has seen, from its own record, with each
 // version's document read back from the graph.
-export async function memory(issueKey) {
+export async function memory(issueKey, { deadline } = {}) {
   let history = (await kvs.get(historyKey(issueKey))) || [];
   // A watch older than its record still has the version it last checked.
   const seen = history.length ? null : await kvs.get(seenKey(issueKey));
   if (seen && seen.version) history = [{ kind: 'seen', version: seen.version, release: seen.release, at: seen.at, added: seen.targets.map((t) => ({ t })) }];
   const connected = !!(await connectionId());
-  const copies = {};
-  if (connected) for (const v of [...new Set(history.map((h) => h.version))].slice(-10)) copies[v] = await readBack(v);
+  const copies = connected ? await readAll([...new Set(history.map((h) => h.version))].reverse(), { deadline }) : {};
   return {
     connected, copies,
     entries: history.map((h) => ({

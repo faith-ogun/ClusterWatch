@@ -8,16 +8,26 @@ const kvs = fakeKvs();
 const calls = [];
 let refuse = new Set();
 let fail = false;
+const readAnswer = (externalId) => ({
+  success: true,
+  object: externalId === 'missing' ? null : {
+    id: externalId, displayName: `${externalId} · Salmonella · 2 isolates`, lastUpdated: '2026-12-18T11:11:40.000Z',
+    content: { mimeType: 'text/plain', text: 'NCBI cluster.\nMembers (run | country | added to NCBI | type | source):\nSRR1000000 | Ireland | 2026-02-15 | clinical | stool\nGCA_000123.1 | not stated | 2026-02-16 |  | ' },
+    associations: [{ values: ['OI-2'], associationType: 'issueIdOrKeys' }],
+  },
+});
+const reads = [];
+let reading = 0;
+let mostAtOnce = 0;
 const graph = {
   // The shape the graph returned on 18 Dec 2026 for a cluster version's document, cut down.
-  getObjectByExternalId: async ({ externalId }) => ({
-    success: true,
-    object: externalId === 'missing' ? null : {
-      id: externalId, displayName: `${externalId} · Salmonella · 2 isolates`, lastUpdated: '2026-12-18T11:11:40.000Z',
-      content: { mimeType: 'text/plain', text: 'NCBI cluster.\nMembers (run | country | added to NCBI | type | source):\nSRR1000000 | Ireland | 2026-02-15 | clinical | stool\nGCA_000123.1 | not stated | 2026-02-16 |  | ' },
-      associations: [{ values: ['OI-2'], associationType: 'issueIdOrKeys' }],
-    },
-  }),
+  getObjectByExternalId: async ({ externalId }) => {
+    reads.push(externalId);
+    mostAtOnce = Math.max(mostAtOnce, ++reading);
+    await new Promise((r) => setTimeout(r, 2));
+    reading--;
+    return readAnswer(externalId);
+  },
   setObjects: async ({ objects }) => {
     calls.push(objects.map((o) => o.id));
     if (fail) return { success: false, error: 'HTTP 503' };
@@ -43,7 +53,7 @@ mock.module(new URL('../src/panel/data.js', import.meta.url).href, {
 });
 const g = await import('../src/graph.js');
 const connect = (id = 'conn-1') => kvs.set('graph:connectionId', { connectionId: id });
-const reset = () => { kvs.store.clear(); calls.length = 0; refuse = new Set(); fail = false; };
+const reset = () => { kvs.store.clear(); calls.length = 0; refuse = new Set(); fail = false; reads.length = 0; mostAtOnce = 0; };
 
 test('tally counts only what the graph lists as accepted', () => {
   const res = { success: true, results: { accepted: [{ entityId: { id: 'A' } }], rejected: [{ key: { entityId: { id: 'B' } }, errors: [{ message: 'bad' }] }] } };
@@ -144,4 +154,46 @@ test('a document read back gives its isolates and the investigations it is linke
   assert.equal(copy.updatedAt, '2026-12-18T11:11:40.000Z');
   assert.equal(copy.isolates, 2, 'the count in the document name, for documents too large to come back whole');
   assert.deepEqual(await g.readBack('missing'), { connected: true, found: false });
+});
+
+// A1, 21 Dec 2026: Memory read back only the ten newest versions, so an older row said
+// "Not in graph yet" although the graph held it.
+const record = (n) => Array.from({ length: n }, (_, i) => ({
+  kind: i ? 'change' : 'baseline', version: `PDS000000001.${i + 1}`, release: `PDG000000002.${i + 1}`,
+  at: `2026-11-${String(1 + (i % 28)).padStart(2, '0')}T10:00:00.000Z`, added: [], removed: [], tasks: [],
+}));
+
+test('Memory reads back every version in the record, a few at a time', async () => {
+  reset();
+  await connect();
+  const history = record(30);
+  history.push({ ...history[29], at: '2026-12-01T10:00:00.000Z' });
+  await kvs.set('history:OI-2', history);
+  const m = await g.memory('OI-2');
+  assert.equal(m.entries.length, 31);
+  assert.equal(Object.keys(m.copies).length, 30, 'every distinct version, the oldest included');
+  assert.ok(Object.values(m.copies).every((c) => c.found), 'each one found in the graph');
+  assert.equal(m.copies['PDS000000001.1'].found, true);
+  assert.equal(reads.length, 30, 'a version seen twice is read once');
+  assert.equal(reads[0], 'PDS000000001.30', 'newest first');
+  assert.ok(mostAtOnce > 1 && mostAtOnce <= 8, `in parallel, at most eight at a time (saw ${mostAtOnce})`);
+});
+
+test('a version Memory had no time to read says so, and is never called missing', async () => {
+  reset();
+  await connect();
+  await kvs.set('history:OI-2', record(3));
+  const m = await g.memory('OI-2', { deadline: Date.now() - 1 });
+  assert.equal(reads.length, 0);
+  assert.deepEqual(Object.values(m.copies).map((c) => c.asked), [false, false, false]);
+  assert.ok(Object.values(m.copies).every((c) => c.found === undefined));
+});
+
+test('without a connection Memory reads nothing back', async () => {
+  reset();
+  await kvs.set('history:OI-2', record(3));
+  const m = await g.memory('OI-2');
+  assert.equal(m.connected, false);
+  assert.deepEqual(m.copies, {});
+  assert.equal(reads.length, 0);
 });
