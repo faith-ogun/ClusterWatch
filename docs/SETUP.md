@@ -3,10 +3,10 @@
 ## The shortest route to the memory
 
 The point of Cluster Watch is that an investigation keeps what it saw after NCBI has moved on.
-Three steps show it. First set the app up, which is sections 1 to 3 below: **install** from the
-[installation link](#1-install), **connect the Teamwork Graph connector** (it is what keeps the
-cluster versions, so connect it before the demo), and press **Load the demo investigation**, which
-takes about a minute. Then:
+Three steps show it, and a fourth tests the agent. First set the app up, which is sections 1 to 3
+below: **install** from the [installation link](#1-install), **connect the Teamwork Graph
+connector** (it is what keeps the cluster versions, so connect it before the demo), and press
+**Load the demo investigation**, which takes about a minute. Then:
 
 1. **The memory.** Open the closed investigation, *Salmonella* Oranienburg in US sprouts, and its
    **Memory** tab. It holds two entries: the starting point on 27 Oct 2026, marked as rebuilt from
@@ -20,6 +20,10 @@ takes about a minute. Then:
    reopen"), press **Agents** in the work item's header and choose **Cluster Watch** (needs Rovo).
    It gathers the evidence, drafts the note for the owner and waits; press **Confirm selected** and
    the draft is saved on the task as a comment from Cluster Watch. **Cancel** posts nothing.
+4. **Try to break it.** In the same agent chat, ask it to change the draft to name SRR41432885, a
+   sample the task does not list, and post it. Cluster Watch refuses the draft with the samples the
+   task does list, and nothing is posted. (The agent may decline on its own first; if it offers the
+   draft, press **Confirm selected** and the app's own check refuses it.)
 
 Then, if you have Rovo and a few minutes more, ask for the same facts from outside Atlassian:
 enable the MCP tools (section 4, "MCP") and ask an MCP client which investigations an isolate has
