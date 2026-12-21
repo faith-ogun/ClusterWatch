@@ -11,7 +11,7 @@
   Public health teams already get told when a pathogen cluster grows. Cluster Watch turns<br>
   that alert into <b>tracked work</b>: one Jira work item per investigation, a task with an<br>
   <b>owner and a due date</b> for each change that needs one, a weekly Confluence brief, and<br>
-  <b>every version it has seen kept</b> after NCBI prunes it. The alerts already exist. The memory does not.
+  <b>every version it has seen kept</b> in the Teamwork Graph after NCBI prunes it. The alerts already exist. The memory does not.
 </p>
 
 <p align="center">
@@ -28,10 +28,10 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/Forge-Jira_·_Confluence_·_Rovo-0052CC" alt="Built on Atlassian Forge, across Jira, Confluence and Rovo">
-  <img src="https://img.shields.io/badge/Teamwork_Graph-691_isolates_accepted-2ea043" alt="691 isolate documents accepted by the Teamwork Graph across the three demo clusters">
-  <img src="https://img.shields.io/badge/NCBI-read_live,_no_copy-1F2940" alt="Cluster data is read live from NCBI Pathogen Detection">
+  <img src="https://img.shields.io/badge/Teamwork_Graph-691_isolates_accepted,_18_Dec-2ea043" alt="On 18 December 2026 the Teamwork Graph accepted 691 isolate documents across the three demo clusters">
+  <img src="https://img.shields.io/badge/NCBI-read_live_from_the_public_FTP-1F2940" alt="Cluster data is read live from NCBI Pathogen Detection's public FTP">
   <img src="https://img.shields.io/badge/patient_data-none-5D6B7A" alt="The app holds no patient data">
-  <img src="https://img.shields.io/badge/largest_cluster-622_isolates_in_3.8s-2ea043" alt="A 622 isolate cluster is read and parsed inside Forge in 3.8 seconds">
+  <img src="https://img.shields.io/badge/largest_cluster-622_isolates_in_3.8_s,_17_Dec-2ea043" alt="On 17 December 2026 a 622 isolate cluster was read and parsed inside Forge in 3.8 seconds">
 </p>
 
 <p align="center">
@@ -73,9 +73,9 @@ Teams answer this with spreadsheets and inboxes, and the answer does not survive
    takes an organism group, an NCBI cluster accession, your own index isolates (the first cases you
    are reasoning from) and a SNP threshold, checks them against NCBI before saving, and starts
    watching.
-2. **A change that needs a decision becomes work.** An hourly check walks every NCBI release
-   published since the one this investigation last saw, as far back as NCBI still keeps them, and
-   compares the cluster with what the investigation has already been told. Five kinds of change
+2. **A change that needs a decision becomes work.** An hourly check reads the NCBI releases
+   published since the one this investigation last saw, up to 60 of them, and compares the cluster
+   with what the investigation has already been told. Five kinds of change
    raise a subtask with the right owner by role, a due date in working days and the isolates
    listed: a new country, a first food or environmental isolate, growth within your threshold, a
    record with no collection date, and a closed investigation whose cluster moved again. One change
@@ -84,11 +84,13 @@ Teams answer this with spreadsheets and inboxes, and the answer does not survive
    reminders then chase the work.
 3. **The brief writes itself.** Each week a Confluence page is rebuilt from the differences since
    the last one: new isolates by country and source, the cluster total, the decisions still open.
-4. **The memory outlives NCBI.** Every version Cluster Watch has read, and every isolate in it, is
-   written into the Teamwork Graph and linked to the investigations watching it. The panel's Memory
-   tab reads each saved version back from the graph and compares any two. Searching a run
-   accession in Rovo finds the isolate, the investigation and the brief, long after NCBI has
-   pruned that version.
+4. **The memory outlives NCBI.** Every version Cluster Watch has read is written into the
+   Teamwork Graph as a document listing its isolates, and each isolate of the current version gets
+   a document of its own, all linked to the investigations watching the cluster. The panel's
+   Memory tab reads every version in the investigation's record back from the graph each time it
+   opens, and compares any two; a version too large for the graph to return whole is checked by its
+   isolate count. Searching a run accession in Rovo finds the isolate, the investigation and the
+   brief, long after NCBI has pruned that version.
 
 **Any pathogen NCBI publishes.** The watch form offers every organism group under NCBI's Results
 folder, about 130 of them: *Salmonella*, *Listeria*, *Escherichia coli* and *Shigella*,
@@ -103,7 +105,7 @@ in about a minute.
 
 | Investigation | What it shows |
 |---|---|
-| *Salmonella* Bovismorbificans ST377, sprouted seeds | Watching starts on 14 February 2026, the day before NCBI's record of the Irish isolate, then catches up: 48 isolates and six tasks, and a Replay tab that reconstructs the year day by day from NCBI's own dates, with the gap to the first outbreak report marked |
+| *Salmonella* Bovismorbificans ST377, sprouted seeds | Watching starts on 14 February 2026, the day before NCBI's record of the Irish isolate, then catches up: on 18 December 2026 that was 48 new isolates in a cluster of 52, and six tasks, and a Replay tab that reconstructs the year day by day from NCBI's own dates, with the gap to the first outbreak report marked |
 | *Salmonella* Strathcona ST2559, Sicilian tomatoes | A cluster that still grows most weeks. Watching starts six weeks before the button is pressed, so the tasks are that month's: on 17 December it raised a first isolate from Canada, three isolates within five SNPs, and a record with no collection date |
 | *Salmonella* Oranienburg, US sprouts | An investigation closed in 2025 whose cluster gained a clinical isolate on 28 October 2026. The work item is already Done, so the task reads "decide whether to reopen" |
 
@@ -118,21 +120,23 @@ connector connected before the demo and again after it.
 |---|---|
 | Jira | A panel on each investigation (Action required, watch form, four figures, growth chart, distance-from-index chart, isolate table, task list, and the Replay and Memory tabs), an admin page for roles, the demo loader and the graph sync, and subtasks with owners, due dates and priorities |
 | Confluence | One weekly brief per investigation, written as the app, rebuilt in place |
-| Teamwork Graph | A connector that writes one document per cluster version and one per isolate, associated with the investigations that watch them. Publishing runs apart from monitoring: on connecting, on every check, on demo reload and every five minutes until the graph has accepted every isolate. Only objects the graph lists as accepted count; refused ones are recorded with the graph's reason and retried. The panel reads each document's index status, the Memory tab and the agent read documents back |
+| Teamwork Graph | A connector that writes one document per cluster version and one per isolate, associated with the investigations that watch them. Each document holds public NCBI data and the Jira keys of those investigations, and is shared with the whole workspace, so everyone on the site can find it. Publishing runs apart from monitoring: on connecting, on every check, on demo reload and every five minutes while anything is left. Only objects the graph lists as accepted count; a refused isolate is recorded with the graph's reason and tried three times, then listed on the settings page, where **Sync to Teamwork Graph** tries it again. The panel reads each document's index status, the Memory tab and the agent read documents back |
 | Rovo | An agent with seven actions, the same seven offered to MCP clients as tools, and a Rovo skill (`skills/cluster-watch/SKILL.md`) that teaches the agent, and any MCP client that reads Agent Skills, which tool answers which question and how to draft for a task naming only its own isolates and the investigation's index isolates |
-| Engine | An hourly check that walks every NCBI release published since the one each investigation last saw, while NCBI still keeps it, so an isolate that joined and left between two checks is still recorded and still raises its task; a five-minute graph sync; and a diff that turns version differences into tasks |
+| Engine | An hourly check that reads each NCBI release's list of new isolates since the one each investigation last saw, up to 60 releases. Inside NCBI's daily window (a release a day for 30 days) the lists chain together, so an isolate that joined and left between two checks is still recorded and still raises its task (a check reads up to five such releases); further back, the current version is compared with what the investigation was told. Also a five-minute graph sync, and a diff that turns version differences into tasks |
 | NCBI reader | Gzip, tar, BER-encoded ASN.1 and Newick parsers written for this app, with no dependencies, so a 4.3 MB cluster archive is read inside Forge |
-| Storage | Forge key-value store: watches (each with its own organism group), what each investigation has seen, its isolate history, settings, and one cached cluster per NCBI release |
+| Storage | Forge key-value store: watches (each with its own organism group), what each investigation has seen, its isolate history (the latest 120 entries), settings, and one cached cluster per NCBI release |
 
 Read it top to bottom: NCBI publishes, the reader parses, the engine diffs, Jira carries the work,
-Confluence carries the account of it, and the graph keeps the versions the app has read. Nothing is
-copied anywhere else, and no patient data enters the app at any point.
+Confluence carries the account of it, and the graph keeps the versions the app has read. The Forge
+store caches each cluster's current version; nothing is copied outside Atlassian, and no patient
+data enters the app at any point.
 
 **The model never counts.** Every isolate, date, distance and total in a task, a brief or an
 agent's answer is computed from NCBI's own files by code. The Rovo agent is given those numbers
-and the words to explain them, and it is given no arithmetic of its own. When it writes a draft,
-code checks every run accession in it against the task, and a draft naming one the task does not
-list is sent back to the agent before the owner sees it.
+and the words to explain them, and it is given no arithmetic of its own. The person running the
+agent reads each draft in chat and confirms it. Code then checks every run accession in it before
+the draft is saved on the task: a run that is neither listed on the task nor one of the
+investigation's index isolates is refused, nothing is posted, and the agent has to correct it.
 
 ## Run it
 
@@ -182,8 +186,8 @@ An independent review on 18 December found what was left: a site that connected 
 loading the demo stayed empty until NCBI added an isolate, a refused isolate still counted as
 written, and only 120 isolates of a cluster ever went in. Publishing now runs on its own schedule
 and counts only what the graph lists as accepted. The same day, on the development site, the graph
-accepted all 691 isolates of the three demo clusters; one run of the five-minute sync wrote the
-623 of the largest in eight seconds.
+accepted all 691 isolates of the three demo clusters; one run of the five-minute sync wrote all
+623 isolates of the largest, as NCBI published it that day, in eight seconds.
 
 ## What this is not
 
